@@ -324,7 +324,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.6</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.7</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -345,7 +345,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.6</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.7</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -367,7 +367,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.6</button>
+      <button id="logBtn">更新日志 · v2.7</button>
     </div>
   </div>
 </div>
@@ -375,7 +375,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.6</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.7</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -396,8 +396,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.6';
-const APP_BUILD = '2026-12-09-2';
+const APP_VERSION = 'v2.7';
+const APP_BUILD = '2026-12-10-1';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -416,6 +416,16 @@ const APP_BUILD = '2026-12-09-2';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.7', date: '2026-12-10', title: '全 50 波深度巡检：10 项隐藏 Bug 修复',
+    items: [
+      '<b>无人机拾取与战斗目标解耦</b>：修复开启武装模块后，无人机拾取目标与攻击目标共用同一变量导致每帧互相覆盖、状态闪烁的问题。',
+      '<b>50 波通关与无尽模式闭环</b>：修复通关进无尽模式（51 波+）后每波都卡在“WAVE 50 哥斯拉”并反复弹通关结算的问题；无尽模式恢复正常递增波次（每 5 波双督军、每 10 波哥斯拉返场）。',
+      '<b>双 Boss 战卡片时机</b>：45 波起双 Boss 同场时，击败第一只不再中途弹出全屏选卡打断战斗，改为两只全部击败后再弹出。',
+      '<b>召唤兵帧率无关与防卡墙</b>：修复召唤兵冷却写死 1/60 秒（高刷屏翻倍召唤且无视时缓卡）及召唤小兵可能卡进墙内/地底的问题。',
+      '<b>换装同步与重开清理</b>：修复补给站武器库对调当前手持槽位时模型/弹药不同步问题；修复夜战阵亡重开第 1 波黑夜残留、雷雨材质泄漏、精英/哥斯拉金币飘字少算与弹药补给不装填弹匣等细节。',
+    ],
+  },
   {
     ver: 'v2.6', date: '2026-12-09', title: '空中掉落落地 · 防穿墙 · 难度平滑 · 武器去重',
     items: [
@@ -2576,7 +2586,7 @@ const arsenal = CFG.weapons.map(function (w) {
 
 // 金币与护甲类升级
 let coins = 0;
-const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0, fireSuit: 0 };
+const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0, fireSuit: 0, rod: 0, grip: 0 };
 function maxArmor() { return CFG.armor.baseMax + CFG.armor.perLevel * upg.armorCap + (cardHas('shield') ? 30 : 0); }
 
 // 当前实际武器数值 = 基础数值 × 商店升级 × 拾取零件
@@ -2607,7 +2617,7 @@ function equipWeapon(slot, w) {
   if (dup >= 0 && dup !== slot) loadout[dup] = loadout[slot];      // 那把已经在别的格里：两格对调
   loadout[slot] = w;
   if (loadout.every(function (x) { return x === null; })) loadout[0] = 0;
-  if (curSlot === slot || curW === null) setActiveSlot(loadout[slot] === null ? firstFilledSlot() : slot);
+  setActiveSlot(loadout[curSlot] !== null ? curSlot : firstFilledSlot());
   renderSlots();
   updateHUD();
   return true;
@@ -4466,10 +4476,10 @@ function damageEnemy(enemy, dmg, headshot) {
   const EC = CFG.economy;
   const earn = (enemy.type === 'boss' ? EC.killBoss : (enemy.type === 'hunter' || enemy.type === 'boomer' ? EC.killHunter : EC.killGunner)) + (headshot ? EC.headshot : 0);
   const coinMul = enemy.type === 'elite' ? CFG.elite.coinMul : 1;
-  if (enemy.type === 'dino') coins += CFG.dino.coin;
-  coins += earn * coinMul;
+  const totalCoin = earn * coinMul + (enemy.type === 'dino' ? CFG.dino.coin : 0);
+  coins += totalCoin;
   if (cardHas('leech') && player.alive) { player.health = Math.min(P.maxHealth, player.health + 6); }   // 吸血卡
-  spawnDamageNumber(enemy.pos.clone().setY(enemy.pos.y + 2.2), '+' + earn + ' ◆', 'coin');
+  spawnDamageNumber(enemy.pos.clone().setY(enemy.pos.y + 2.2), '+' + totalCoin + ' ◆', 'coin');
   if (enemy.type === 'boss' || enemy.type === 'dino') {
     onBossKilled(enemy);
   } else if (enemy.type === 'boomer') {
@@ -5442,8 +5452,8 @@ function refreshDroneLook() {
 }
 function removePet() {
   if (pet.group) scene.remove(pet.group);
-  pet.owned = false; pet.target = null; pet.carrying = null;
-  pet.speedLvl = 0; pet.radiusLvl = 0; pet.gunLvl = 0; pet.gunT = 0; pet.target = null;
+  pet.owned = false; pet.target = null; pet.gunTarget = null; pet.carrying = null;
+  pet.speedLvl = 0; pet.radiusLvl = 0; pet.gunLvl = 0; pet.gunT = 0;
   pet.pos.set(0, 1.5, 33); pet.vel.set(0, 0, 0);
   el.petStatus.textContent = ''; el.petStatus.classList.remove('show');
 }
@@ -5535,9 +5545,9 @@ function updatePet(dt) {
   pet.pos.addScaledVector(pet.vel, dt);
   pet.pos.y += (goalY - pet.pos.y) * Math.min(1, dt * 3);
 
-  // 武装模块：有等级且第 combatFromWave 波之后，朝 14 米内最近的敌人开电光弹
+  // 武装模块：有等级且第 combatFromWave 波之后，朝 14 米内最近的敌人开电光弹（独立使用 pet.gunTarget，不与拾取目标 pet.target 冲突）
   if (pet.gunLvl > 0 && waveIndex >= pc.combatFromWave && state === 'playing') {
-    let tgt = pet.target;
+    let tgt = pet.gunTarget;
     if (!tgt || tgt.dead || !tgt.pos || tgt.pos.distanceTo(pet.pos) > pc.gunRange + 1) {
       tgt = null; let bd = (pc.gunRange + 1) * (pc.gunRange + 1);
       for (let i = 0; i < enemies.length; i++) {
@@ -5546,7 +5556,7 @@ function updatePet(dt) {
         const d = en.pos.distanceToSquared(pet.pos);
         if (d < bd) { bd = d; tgt = en; }
       }
-      pet.target = tgt;
+      pet.gunTarget = tgt;
     }
     if (tgt) {
       pet.gunT -= dt;
@@ -5559,7 +5569,7 @@ function updatePet(dt) {
         projectiles[projectiles.length - 1].drone = true;   // 标记：这颗要检查敌人
         addTracer(from, to);
         SFX.petShot(Math.max(0.15, 1 - pet.pos.distanceTo(player.pos) / 30));
-        petStatus('交战中');
+        if (!pet.carrying && !pet.target) petStatus('交战中');
       }
     }
   }
@@ -5784,27 +5794,37 @@ const stormLight = new THREE.PointLight(0xcfe4ff, 0, 40);
 scene.add(stormLight);
 function buildStorm() { stormTimer = 1.5; }
 function removeStorm() {
-  stormMarks.forEach(function (m) { scene.remove(m.ring); if (m.bolt) scene.remove(m.bolt); });
+  stormMarks.forEach(function (m) {
+    scene.remove(m.ring);
+    if (m.ring && m.ring.material) m.ring.material.dispose();
+    if (m.bolt) scene.remove(m.bolt);
+  });
   stormMarks.length = 0;
   stormTimer = 0;
   stormLight.intensity = 0;
+  el.stormFlash.style.opacity = 0;
   if (stormGroup) { scene.remove(stormGroup); stormGroup = null; }
+}
+function clampStorm(v) {
+  const lim = ARENA - 2.2;
+  v.x = Math.max(-lim, Math.min(lim, v.x));
+  v.z = Math.max(-lim, Math.min(lim, v.z));
+  return v;
 }
 function stormTarget() {
   const S = CFG.storm;
   const safe = upg.rod || fx.rod > 0;
   if (!safe && Math.random() < S.nearPlayer) {
-    // 六成概率落在你附近 2 到 8 米
     const a = Math.random() * 6.283, r = Math.random() * 2.0;      // 就落在你脚下附近，逼你走开
-    return new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
+    return clampStorm(new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r));
   }
   // 否则劈敌人（没敌人就随机远处的空地）
   if (enemies.length) {
     const e = enemies[Math.floor(Math.random() * enemies.length)];
-    return new THREE.Vector3(e.pos.x, 0, e.pos.z);
+    return clampStorm(new THREE.Vector3(e.pos.x, 0, e.pos.z));
   }
   const a = Math.random() * 6.283, r = 6 + Math.random() * 14;
-  return new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
+  return clampStorm(new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r));
 }
 function spawnStormMark() {
   const S = CFG.storm;
@@ -5835,6 +5855,7 @@ function updateStorm(dt) {
     if (!m.hit) {
       m.hit = true;
       scene.remove(m.ring);
+      if (m.ring && m.ring.material) m.ring.material.dispose();
       // 闪电柱
       const bolt = new THREE.Mesh(STORM_BOLT_GEO, STORM_BOLT_MAT);
       bolt.position.set(m.x, 9, m.z);
@@ -6058,9 +6079,12 @@ function banner(text, color) {
 // ─────────────────────────────────────────────────────────────
 // 波次
 // ─────────────────────────────────────────────────────────────
+function isDinoWave(w) {
+  return w === CFG.dino.fromWave || (w > CFG.dino.fromWave && (w - CFG.dino.fromWave) % 10 === 0);
+}
 function startWave() {
   waveIndex++;
-  const dinoWave = waveIndex >= CFG.dino.fromWave;
+  const dinoWave = isDinoWave(waveIndex);
   const bossWave = !dinoWave && waveIndex >= CFG.boss.fromWave && waveIndex % CFG.boss.every === 0;
   // 平滑递增的波次总怪数（W1=5, W5=9, W7=10, W10=8+Boss, 后期封顶 32），前中期疏朗好上手，不扎堆卡顿
   const rawCount = Math.round(5 + Math.min(27, Math.pow(Math.max(0, waveIndex - 1), 0.80) * 1.25));
@@ -6077,7 +6101,7 @@ function startWave() {
   bossPending = dinoWave ? 1 : bossWave ? (waveIndex >= 45 ? 2 : 1) : 0;
   bossNextT = 0;   // 45 波起一次来两个
   bossTimer = (bossWave || dinoWave) ? 2.5 : 0;   // 开波两秒半后 Boss（或恐龙）登场
-  if (dinoWave) { banner('WAVE 50  ·  终极巨兽 哥斯拉', '#ff3b3b'); SFX.bossRoar(); }
+  if (dinoWave) { banner('WAVE ' + waveIndex + '  ·  终极巨兽 哥斯拉', '#ff3b3b'); SFX.bossRoar(); }
   else if (bossWave) { banner('WAVE ' + waveIndex + '  ·  Boss 来袭', '#ff6b6b'); SFX.bossRoar(); }
   // 每波补一个弹匣，主要弹药来源是击杀掉落
   arsenal.forEach(function (a) { a.reserve = Math.min(a.def.reserveMax, a.reserve + a.def.magSize); });
@@ -6206,10 +6230,10 @@ const SHOP_REFILL = [
   { name: '急救包', desc: '生命补满', once: true,
     can: function () { return player.health < P.maxHealth; }, cost: function () { return 40; },
     buy: function () { player.health = P.maxHealth; } },
-  { name: '弹药补给', desc: '已解锁的枪备弹补满', once: true,
-    can: function () { return arsenal.some(function (a) { return a.unlocked && a.reserve < a.def.reserveMax; }); },
+  { name: '弹药补给', desc: '已解锁的枪弹匣与备弹补满', once: true,
+    can: function () { return arsenal.some(function (a) { return a.unlocked && (a.reserve < a.def.reserveMax || a.mag < wstats(a).magSize); }); },
     cost: function () { return 30; },
-    buy: function () { arsenal.forEach(function (a) { if (a.unlocked) a.reserve = a.def.reserveMax; }); } },
+    buy: function () { arsenal.forEach(function (a) { if (a.unlocked) { a.mag = wstats(a).magSize; a.reserve = a.def.reserveMax; } }); } },
 ];
 const SHOP_ENV = [
   { name: '夜视仪', desc: '夜战里视野开阔（永久）', once: true,
@@ -6981,16 +7005,21 @@ function aimBeam(beam, from, to) {
   beam.scale.set(1, 1, len);
 }
 const LASER_MAT_FIRE = new THREE.MeshBasicMaterial({ color: 0x4de2ff, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending });
+const DINO_BEAM_GEO = (function () {
+  const g = new THREE.BoxGeometry(0.5, 0.5, 1);
+  g.translate(0, 0, 0.5);
+  g.userData.shared = true;
+  return g;
+})();
 function dinoBeam(e) {
   if (!e.beam) {
-    const g = new THREE.BoxGeometry(0.5, 0.5, 1);
-    g.translate(0, 0, 0.5);
-    e.beam = new THREE.Mesh(g, LASER_MAT_TELE.clone());
+    e.beam = new THREE.Mesh(DINO_BEAM_GEO, LASER_MAT_TELE);
+    e.beam.visible = false;
     scene.add(e.beam);
   }
   return e.beam;
 }
-function removeDinoBeam(e) { if (e.beam) { scene.remove(e.beam); e.beam.material.dispose(); e.beam = null; } }
+function removeDinoBeam(e) { if (e.beam) { scene.remove(e.beam); e.beam = null; } }
 function updateDino(e, dist, dt) {
   const D = CFG.dino;
   e.laserCd -= dt; e.chargeCd -= dt; e.tailCd -= dt;
@@ -7153,18 +7182,27 @@ function steerSummoner(e, distF, toFocus, sideDir, wp) {
   if (distF > S.keepMax) { const d = wp ? _flowPt.clone().sub(e.pos).setY(0).normalize() : toFocus.clone(); return d.normalize().multiplyScalar(e.speed); }
   return sideDir.clone().multiplyScalar(e.sidestep * e.speed * 0.5);
 }
-function updateSummoner(e) {
+function placeSummonedMinion(m, host, r) {
+  const bound = ARENA - 1.8;
+  const a = Math.random() * 6.283;
+  m.pos.set(
+    Math.max(-bound, Math.min(bound, host.pos.x + Math.cos(a) * r)),
+    host.pos.y,
+    Math.max(-bound, Math.min(bound, host.pos.z + Math.sin(a) * r))
+  );
+  m.onGround = resolveCollisions(m, m.radius, m.height);
+  m.group.position.copy(m.pos);
+}
+function updateSummoner(e, dt) {
   const S = CFG.summoner;
-  e.summonCd -= 1 / 60;
+  e.summonCd -= dt;
   if (e.summonCd > 0) return;
   const minions = enemies.filter(function (o) { return o.summoned; }).length;
   if (minions >= S.maxMinions) { e.summonCd = 1; return; }
   e.summonCd = S.summonCooldown;
   for (let i = 0; i < S.summonCount; i++) {
     const m = spawnEnemy(Math.random() < 0.25 ? 'boomer' : 'hunter');
-    const a = Math.random() * 6.283;
-    m.pos.set(e.pos.x + Math.cos(a) * 1.8, 0, e.pos.z + Math.sin(a) * 1.8);
-    m.group.position.copy(m.pos);
+    placeSummonedMinion(m, e, 1.8);
     m.summoned = true;
     spawnDeathBurst(new THREE.Vector3(e.pos.x, e.pos.y + 1, e.pos.z), 0xc08aff);
     SFX.summon();
@@ -7324,9 +7362,7 @@ function updateBoss(e, dist, sameLevel, dt) {
     e.summonCd = B.summonCooldown;
     for (let i = 0; i < B.summonCount; i++) {
       const m = spawnEnemy(Math.random() < 0.3 ? 'gunner' : 'hunter');
-      const a = Math.random() * 6.28;
-      m.pos.set(e.pos.x + Math.cos(a) * 2.5, 0, e.pos.z + Math.sin(a) * 2.5);
-      m.group.position.copy(m.pos);
+      placeSummonedMinion(m, e, 2.5);
     }
     notice('督军在召集小兵', '#ff8a3d');
   }
@@ -7350,11 +7386,11 @@ function steerBoss(e, distF, toFocus, sideDir, wp) {
 let bossTimer = 0;
 let bossPending = 0, bossNextT = 0;
 function spawnBoss() {
-  const final = waveIndex >= CFG.dino.fromWave;
+  const final = isDinoWave(waveIndex);
   const e = spawnEnemy(final ? 'dino' : 'boss');
   if (final) {
-    banner('机械恐龙', '#ff3b3b');
-    notice('激光扫射要跳或绕侧，冲撞要横移，背上的散热口是弱点', '#ff3b3b');
+    banner('终极巨兽 · 哥斯拉', '#ff3b3b');
+    notice('原子吐息扫射要跳或绕侧，冲撞要横移，背脊发光珊瑚骨板是弱点', '#ff3b3b');
     camBossZoom = 1;                    // 相机自动拉远一点，保证整只装得下
   } else {
     banner('Boss：重装督军', '#ff6b6b');
@@ -7370,7 +7406,7 @@ function onBossKilled(e) {
   disposeEnemy(e);
   spawnExplosion(pos.x, pos.y + 1.2, pos.z);
   spawnExplosion(pos.x + 1.2, pos.y + 1.6, pos.z - 0.8);
-  banner('Boss 击杀！', '#ffd24d');
+  banner(final ? '终极巨兽 哥斯拉击杀！' : 'Boss 击杀！', '#ffd24d');
   ['ammo', 'health', 'armor'].forEach(function (k, i) {
     const a = i * 2.1;
     spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
@@ -7380,9 +7416,17 @@ function onBossKilled(e) {
   let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
   if (g < 0) g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave <= waveIndex; });
   if (g >= 0) { spawnPickup('gun', pos, g); banner('Boss 掉落了 ' + arsenal[g].def.name + '！', '#ffd24d'); }
-  el.bossbar.classList.remove('show');
-  if (final) { finishGame(); return; }
-  cardChoiceAt = now + 1.2;          // 爆炸放完再弹卡片
+  const otherBossAlive = bossPending > 0 || enemies.some(function (o) { return !o.dead && (o.type === 'boss' || o.type === 'dino'); });
+  if (!otherBossAlive) el.bossbar.classList.remove('show');
+  // 第 50 波首次击杀哥斯拉：清场弹一次通关结算（之后进无尽模式 60/70 波再杀哥斯拉正常走选卡，不再重复弹通关）
+  if (final && !victoryShown && waveIndex === CFG.dino.fromWave) {
+    victoryShown = true;
+    spawnQueue = 0;
+    while (enemies.length) removeEnemy(enemies[0]);
+    finishGame();
+    return;
+  }
+  if (!otherBossAlive) cardChoiceAt = now + 1.2;   // 双 Boss 波等两只都死后再弹卡片，绝不战斗中途弹窗抢鼠标
   hitstop = 0.15;
   addTrauma(0.5);
 }
@@ -7615,7 +7659,7 @@ function updateEnemies(dt) {
     } else if (e.type === 'archer') {
       updateArcherFire(e, dist, dt);
     } else if (e.type === 'summoner') {
-      updateSummoner(e);
+      updateSummoner(e, dt);
     } else if (e.type === 'gunner' || e.type === 'elite') {
       updateGunnerFire(e, dist, dt);
     } else if (e.type === 'dino') {
@@ -8296,18 +8340,21 @@ function lockPointer() {
 function reset() {
   while (enemies.length) removeEnemy(enemies[0]);
   while (corpses.length) { disposeEnemy(corpses[0].enemy); corpses.shift(); }
-  particles.forEach(function (p) { scene.remove(p.mesh); });
+  particles.forEach(function (p) { scene.remove(p.mesh); if (!p.sharedMat && p.mesh.material) p.mesh.material.dispose(); });
   particles.length = 0;
-  tracers.forEach(function (t) { scene.remove(t.line); });
+  tracers.forEach(function (t) { scene.remove(t.line); t.line.geometry.dispose(); t.line.material.dispose(); });
   tracers.length = 0;
   projectiles.forEach(function (p) { scene.remove(p.mesh); });
   projectiles.length = 0;
   while (pickups.length) removePickup(0);
+  chestPending = false;
   casings.forEach(function (c) { scene.remove(c.mesh); });
   casings.length = 0;
   dmgNums.forEach(function (n) { n.el.remove(); });
   dmgNums.length = 0;
-  trauma = 0; hitstop = 0; swapAnim = 0; pumpAnim = 0;
+  trauma = 0; hitstop = 0; swapAnim = 0; pumpAnim = 0; camBossZoom = 0; victoryShown = false;
+  bannerTime = 0; noticeTime = 0; dmgDirTime = 0; hitmarkerTime = 0;
+  el.countdown.classList.remove('show');
   dodge.active = false; dodge.cd = 0;
   alert.t = 99; alert.pos.copy(player.pos); player.revealUntil = 0; player.inHedge = false; player.inHedgeObj = null;
   if (player.ghost) { player.ghost = false; setPlayerGhost(false); el.stealth.classList.remove('show'); }
@@ -8315,6 +8362,7 @@ function reset() {
   for (const key in fx) fx[key] = 0;
   player.items = [null, null]; renderItems();
   modes.armor = modes.night = modes.swamp = modes.heat = modes.storm = modes.ice = false; removeSwamp(); removeFire(); removeStorm(); player.burnT = 0;
+  lightK = 0; lamp.intensity = 0; el.goggleTint.style.opacity = 0; updateLighting(1);
   ground.material.color.setHex(0xffffff);
   streak.n = 0; updateStreakHud();
   cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; renderCards();
