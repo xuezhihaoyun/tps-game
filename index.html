@@ -121,6 +121,8 @@
   #bossname { font-size: 12px; letter-spacing: .25em; color: #ff6b6b; text-align: center; margin-bottom: 4px; }
   #bosstrack { height: 8px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,107,107,.5); }
   #bossfill { height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #ff3b3b, #ff8a3d); }
+  #fireTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
+    background: radial-gradient(ellipse at center, rgba(255,120,30,0.04) 30%, rgba(200,50,10,0.45) 100%); }
   #slowTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
     background: radial-gradient(ellipse at center, rgba(120,180,255,0.06) 40%, rgba(40,80,200,0.28) 100%); }
   #fsBtn, #fsBtn2 { pointer-events: auto; font: 12px/1 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: var(--hud);
@@ -204,6 +206,7 @@
   <div id="damage"></div>
   <div id="goggleTint"></div>
   <div id="slowTint"></div>
+  <div id="fireTint"></div>
   <div id="crosshair">
     <div class="ch-t"></div><div class="ch-b"></div>
     <div class="ch-l"></div><div class="ch-r"></div>
@@ -426,9 +429,18 @@ const CFG = {
     boots:   { name: '涉水靴', short: '涉水靴', dur: 12, color: '#d8c27a' },
     apmag:   { name: '穿甲弹匣', short: '穿甲弹匣', dur: 8, color: '#ffb020' },
     stim:    { name: '兴奋剂', short: '兴奋剂', dur: 8, color: '#ff6bd6' },
+    suit:    { name: '隔热服', short: '隔热服', dur: 10, color: '#ff8a3d' },
   },
   // 关卡阶段：敌人护甲、夜战、沼泽从这几波开始，来了就不退。每个难题都有对应的破解道具
-  modes: { armorWave: 5, nightWave: 10, swampWave: 14, canisterWave: 5, swampSlow: 0.12, nightVisionK: 0.45 },
+  modes: { armorWave: 5, nightWave: 10, swampWave: 14, canisterWave: 5, swampSlow: 0.12, nightVisionK: 0.45, heatWave: 18 },
+  // 高温：第 18 波起地面起火，火区每波换位置，站在里面持续掉血、离开后还会烧两秒；敌人地面兵也会被烧
+  fire: { zones: 6, dps: 9, enemyDps: 20, burnDps: 3, burnTime: 2 },
+  // 喷火兵：第 18 波起。贴近了朝你喷火（扇形、持续掉血），背上的油罐从背后打爆会把它自己炸死
+  flamer: {
+    health: 90, speed: 3.0, keepMin: 4, keepMax: 7.5, fromWave: 18, maxAlive: 2,
+    telegraph: 0.5, sprayTime: 1.2, cooldown: 3.2, range: 6.5, halfAngle: 0.38, dps: 14,
+    fuelHp: 40, blastRadius: 3.6, blastDamage: 220, playerBlast: 30, score: 140,   // 油罐炸开很致命，周围的小兵基本清空
+  },
   // Boss 重装督军：第 10 波起每 5 波一个。扫射、震地（跳起来躲）、召小兵，15 波起会冲撞（横移躲）；背后散热口是弱点
   boss: {
     health: 1400, healthPerWave: 120, speed: 2.2, radius: 0.75, height: 2.9, scale: 1.6, fromWave: 10, every: 5,
@@ -1002,8 +1014,8 @@ function updateBooms(dt) {
     const b = pendingBooms[i];
     b.t -= dt;
     if (b.t > 0) continue;
-    const e = b.enemy;
-    explodeAt(e.pos.x, e.pos.y + 0.6, e.pos.z, CFG.boomer.radius, CFG.boomer.damage, CFG.boomer.playerDamage);
+    const e = b.enemy, B = b.cfg || CFG.boomer;
+    explodeAt(e.pos.x, e.pos.y + 0.6, e.pos.z, B.blastRadius || B.radius, B.blastDamage || B.damage, B.playerBlast || B.playerDamage);
     disposeEnemy(e);
     pendingBooms.splice(i, 1);
   }
@@ -1186,6 +1198,7 @@ const player = {
   armor: 0,
   lastHitTime: -99,
   alive: true,
+  burnT: 0,                                   // 着火剩余时间
 };
 
 const playerRig = new THREE.Group();
@@ -1657,7 +1670,7 @@ const arsenal = CFG.weapons.map(function (w) {
 
 // 金币与护甲类升级
 let coins = 0;
-const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0 };
+const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0, fireSuit: 0 };
 function maxArmor() { return CFG.armor.baseMax + CFG.armor.perLevel * upg.armorCap + (cardHas('shield') ? 30 : 0); }
 
 // 当前实际武器数值 = 基础数值 × 商店升级 × 拾取零件
@@ -1728,22 +1741,23 @@ const E = CFG.enemy;
 // 敌兵：近战兵（红，砍刀）/ 狙击兵（紫，步枪）。材质每只独立（受击闪光要单独改），几何体共享。
 // 键名沿用：chassis=制服 plate=背心（受击泛白作用于这两件），eye=护目镜发光（蓄力、死亡熄灭用）
 function makeEnemyMats(variant) {
-  const g = variant === 'gunner', a = variant === 'archer', f = variant === 'flyer', b = variant === 'boomer', bs = variant === 'boss';
+  const g = variant === 'gunner', a = variant === 'archer', f = variant === 'flyer', b = variant === 'boomer', bs = variant === 'boss', fl = variant === 'flamer';
   const M = {
-    chassis: std(bs ? 0x3a3f4a : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, 0.72, 0.05),
-    plate:   std(bs ? 0x1f232b : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, 0.68, 0.15),
+    chassis: std(bs ? 0x3a3f4a : fl ? 0xb84a1e : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, 0.72, 0.05),
+    plate:   std(bs ? 0x1f232b : fl ? 0x3a2a1a : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, 0.68, 0.15),
     pants:   std(g ? 0x353846 : a ? 0x2f3a2a : f ? 0x8a5a14 : 0x3a3b40, 0.85, 0.02),
     boots:   std(0x231f1d, 0.7, 0.05),
     gloves:  std(0x1e1f22, 0.6, 0.1),
-    belt:    std(bs ? 0xff3b2f : g ? 0x9a86f0 : a ? 0xa8d040 : f ? 0xffe08a : b ? 0x222222 : 0xd84a3a, 0.5, 0.1),
+    belt:    std(bs ? 0xff3b2f : fl ? 0xffb020 : g ? 0x9a86f0 : a ? 0xa8d040 : f ? 0xffe08a : b ? 0x222222 : 0xd84a3a, 0.5, 0.1),
     hood:    std(a ? 0x2f5a2c : 0x2c2e35, 0.85, 0.02),
-    helmet:  std(f ? 0x2f3540 : 0x3b3f52, 0.5, 0.35),
+    helmet:  std(f ? 0x2f3540 : fl ? 0x8a3a1a : 0x3b3f52, 0.5, 0.35),
     dark:    std(0x24262c, 0.7, 0.2),
     metal:   std(0xaab3bd, 0.28, 0.92),
     skin:    std(0xd9a07c, 0.62, 0.0),
-    eye:     emissive(0x3a0806, bs ? 0xff6a2a : g ? 0xffa630 : a ? 0x7dff6a : f ? 0x4dd0ff : 0xff3b2f, 3.0, 0.2, 0.3),
+    eye:     emissive(0x3a0806, bs ? 0xff6a2a : fl ? 0xffd24d : g ? 0xffa630 : a ? 0x7dff6a : f ? 0x4dd0ff : 0xff3b2f, 3.0, 0.2, 0.3),
   };
   if (b) { M.plate.map = withRepeat(HAZARD_TEX, 2, 1); M.lamp = emissive(0x3a0806, 0xff2a1a, 2.5, 0.3, 0.1); }
+  if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (f) { M.flame = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }); }
   return M;
 }
@@ -1767,7 +1781,7 @@ function buildEnemyModel(M, variant) {
   const gunner = variant === 'gunner', archer = variant === 'archer', flyer = variant === 'flyer', boomer = variant === 'boomer';
   const rig = buildHuman(M, {
     mask: true, goggles: true,
-    helmet: gunner || flyer || variant === 'boss', backpack: gunner || variant === 'boss', holster: variant === 'hunter',
+    helmet: gunner || flyer || variant === 'boss' || variant === 'flamer', backpack: gunner || variant === 'boss', holster: variant === 'hunter',
   });
   const armR = rig.armR, armL = rig.armL;
   rig.flames = [];
@@ -1797,6 +1811,20 @@ function buildEnemyModel(M, variant) {
     // 胸口一个炸药罐和一盏闪灯
     rig.torso.add(cyl(0.085, 0.085, 0.26, 10, M.metal, 0, 0.30, -0.165).rotateX(Math.PI / 2));
     rig.torso.add(rbox(0.07, 0.05, 0.03, M.lamp, 0, 0.45, -0.16));
+  } else if (variant === 'flamer') {
+    // 喷火兵：背后两桶黄色燃油（带警示环）、右手喷管、一根软管
+    const pack = grp(rig.torso, 0, 0.30, 0.20);
+    [-0.10, 0.10].forEach(function (x) {
+      pack.add(cyl(0.075, 0.075, 0.44, 10, M.tank, x, 0.02, 0));
+      pack.add(cyl(0.078, 0.078, 0.05, 10, M.belt, x, 0.02, 0));
+    });
+    const gun = grp(armR.hand, 0, -0.04, -0.02);          // 喷管：顺着手臂方向
+    gun.add(cyl(0.03, 0.03, 0.50, 8, M.nozzle, 0, -0.22, 0));
+    gun.add(cyl(0.045, 0.03, 0.08, 8, M.nozzle, 0, -0.49, 0));    // 喇叭口
+    gun.add(rbox(0.04, 0.10, 0.05, M.dark, 0, -0.10, 0.05));      // 握把
+    gun.add(rbox(0.018, 0.018, 0.34, M.dark, 0.03, 0.02, 0.14).rotateX(0.9));   // 软管
+    cannonMuzzle = new THREE.Object3D(); cannonMuzzle.position.set(0, -0.54, 0); gun.add(cannonMuzzle);
+    gun.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
   } else if (variant === 'boss') {
     // 重装督军：厚甲、大肩甲、护腿、加宽胸板，端一把放大的机枪，背后散热口发红光（弱点）
     [-1, 1].forEach(function (sd) {
@@ -1893,6 +1921,7 @@ function spawnEnemy(type) {
     orbitAngle: Math.random() * 6.28, orbitDir: Math.random() < 0.5 ? 1 : -1, burstLeft: 0, nextBurst: 0,   // 飞行兵
     fuse: -1, beepT: 0,                                                 // 自爆兵
     searchT: 0, searchTarget: null, searchLeft: CFG.hedge.searchTime, patrolTarget: null,   // 跟丢后的搜索和放弃
+    sprayState: null, sprayT: 0, sprayCd: 1.5 + Math.random(), fuelHp: CFG.flamer.fuelHp, flameCone: null, fireAcc: 0,
     bossState: null, stateT: 0, slamCd: 5, summonCd: 8, chargeCd: 8, gunCd: 2, chargeDir: new THREE.Vector3(), chargeHit: false,
     dead: false,
   };
@@ -1907,13 +1936,14 @@ function spawnEnemy(type) {
     { part: rig.armR.shoulder, w: 0.24, h: 0.62, d: 0.26, y: -0.22, mul: 0.85 },
   ];
   if (boss) hitboxes.push({ part: rig.torso, w: 0.30, h: 0.30, d: 0.12, y: 0.40, z: 0.16, mul: 2.5, weak: true });   // 背后散热口
+  if (type === 'flamer') hitboxes.push({ part: rig.torso, w: 0.36, h: 0.52, d: 0.14, y: 0.36, z: 0.17, mul: 1, fuel: true });   // 背后的油罐
   // 用不可见的简单盒子做命中判定，比对几十个装甲小件做射线快得多，判定也更稳
   const hbMat = new THREE.MeshBasicMaterial({ visible: false });
   enemy.hitboxMeshes = hitboxes.map(function (h) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.h, h.d), hbMat);
     m.position.y = h.y;
     m.position.z = h.z || 0;
-    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head };
+    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head, fuel: !!h.fuel };
     h.part.add(m);
     if (flying) m.scale.setScalar(1.25);          // 空中目标小、动得快，命中盒放大一点
     enemyHitboxes.push(m);
@@ -1935,6 +1965,7 @@ function pickEnemyType() {
     ['archer', w >= CFG.archer.fromWave ? 3 : 0],
     ['flyer', w >= CFG.flyer.fromWave ? 2.5 : 0],
     ['boomer', w >= CFG.boomer.fromWave ? 2 : 0],
+    ['flamer', w >= CFG.flamer.fromWave ? 2.5 : 0],
   ].filter(function (row) {
     return row[1] > 0 && (row[0] === 'hunter' || enemies.filter(function (e) { return e.type === row[0]; }).length < (CFG[row[0]].maxAlive || 99));
   });
@@ -1960,6 +1991,7 @@ function detachEnemy(enemy) {
 }
 
 function disposeEnemy(enemy) {
+  removeFlameCone(enemy);
   scene.remove(enemy.group);
   enemy.group.traverse(function (o) { if (o.isMesh && !o.geometry.userData.shared) o.geometry.dispose(); });
   Object.keys(enemy.mats).forEach(function (k) { enemy.mats[k].dispose(); });
@@ -2406,6 +2438,13 @@ const SFX = (function () {
     rustle: function () { play(function () {
       noise({ dur: 0.28, type: 'bandpass', freq: 900, q: 0.8, gain: 0.22, attack: 0.03 });
     }); },
+    flamePuff: function (vol) { play(function () {
+      noise({ dur: 0.25, type: 'highpass', freq: 1800, freqEnd: 900, gain: 0.25 * vol, attack: 0.03 });
+    }); },
+    flame: function (vol) { play(function () {
+      noise({ dur: 1.2, type: 'lowpass', freq: 1200, freqEnd: 500, gain: 0.35 * vol, attack: 0.05 });
+      noise({ dur: 1.2, type: 'bandpass', freq: 2600, q: 0.6, gain: 0.15 * vol, attack: 0.1 });
+    }); },
     bossRoar: function () { play(function () {
       tone({ type: 'sawtooth', f0: 70, f1: 38, dur: 0.7, gain: 0.35, attack: 0.05 });
       noise({ dur: 0.6, type: 'lowpass', freq: 400, freqEnd: 120, gain: 0.3, attack: 0.05 });
@@ -2559,8 +2598,9 @@ function shoot() {
         if (W.falloff > 0 && h.distance > W.falloff) {
           dmg *= Math.max(0.3, 1 - (h.distance - W.falloff) / (W.range - W.falloff));
         }
-        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone() };
+        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone(), fuelDmg: 0 };
         t.dmg += dmg;
+        if (ud.fuel) t.fuelDmg += dmg;      // 打中背后的油罐
         t.head = t.head || !!ud.head;
         tally.set(ud.enemy, t);
         spawnImpact(h.point, null, ud.enemy.type === 'gunner' ? 0xffb347 : 0xff7a4a, 3);
@@ -2576,7 +2616,12 @@ function shoot() {
     shotsHit++;
     let anyKill = false, anyHead = false;
     tally.forEach(function (t, enemy) {
-      const killed = damageEnemy(enemy, t.dmg, t.head);
+      let killed = damageEnemy(enemy, t.dmg, t.head);
+      // 油罐被打爆：喷火兵被自己的油炸死
+      if (t.fuelDmg > 0 && !enemy.dead && enemy.type === 'flamer') {
+        enemy.fuelHp -= t.fuelDmg;
+        if (enemy.fuelHp <= 0) { enemy.detonate = true; killed = damageEnemy(enemy, 1e9, false) || killed; }
+      }
       spawnDamageNumber(t.point, t.dmg, killed ? 'kill' : (t.head ? 'head' : ''));
       anyKill = anyKill || killed;
       anyHead = anyHead || t.head;
@@ -2634,6 +2679,9 @@ function damageEnemy(enemy, dmg, headshot) {
   } else if (enemy.type === 'boomer') {
     enemy.mats.lamp.emissiveIntensity = 6;
     pendingBooms.push({ enemy: enemy, t: 0.12 });
+  } else if (enemy.type === 'flamer' && enemy.detonate) {
+    enemy.mats.eye.emissiveIntensity = 6;
+    pendingBooms.push({ enemy: enemy, t: 0.15, cfg: CFG.flamer });
   } else {
     // 飞行兵在半空被打下来会摔到地上再倒
     (enemy.rig.flames || []).forEach(function (f) { f.visible = false; });
@@ -3443,8 +3491,8 @@ function updatePet(dt) {
 // 每个难题都有破解道具：穿甲弹匣、夜视护目镜、涉水靴，从场上的工具罐里随机开出来，
 // 两格道具栏按 F / G 使用；商店另有永久版。新难题出现时横幅加一句怎么解
 // ─────────────────────────────────────────────────────────────
-const modes = { armor: false, night: false, swamp: false };
-const fx = { goggles: 0, boots: 0, apmag: 0, stim: 0 };      // 正在生效的道具，剩余秒数
+const modes = { armor: false, night: false, swamp: false, heat: false };
+const fx = { goggles: 0, boots: 0, apmag: 0, stim: 0, suit: 0 };      // 正在生效的道具，剩余秒数
 const streak = { n: 0, t: -99 };                            // 连杀：每杀一个加一层破甲，被打中清零
 player.items = [null, null];
 const swampZones = [];
@@ -3470,7 +3518,7 @@ function giveItem(id) {
 }
 // 开罐随机出一件，当前用得上的更可能出现
 function randomItemId() {
-  const w = { goggles: modes.night ? 6 : 1, boots: modes.swamp ? 6 : 1, apmag: modes.armor ? 4 : 0, stim: 2 };
+  const w = { goggles: modes.night ? 6 : 1, boots: modes.swamp ? 6 : 1, apmag: modes.armor ? 4 : 0, stim: 2, suit: modes.heat ? 6 : 0.5 };
   let total = 0; for (const k in w) total += w[k];
   let r = Math.random() * total;
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
@@ -3485,6 +3533,7 @@ function smartItemSlot() {
     if (id === 'boots') return (modes.swamp && inSwamp(player.pos.x, player.pos.z)) ? 100 : 10;
     if (id === 'apmag') return modes.armor ? 60 : 10;
     if (id === 'stim') return player.health < P.maxHealth * 0.6 ? 70 : 40;
+    if (id === 'suit') return (modes.heat && (inFire(player.pos.x, player.pos.z) || player.burnT > 0)) ? 100 : (modes.heat ? 40 : 10);
     return 0;
   };
   let best = 0, bs = -1;
@@ -3507,6 +3556,7 @@ function useItem(slot) {
   const id = player.items[slot]; if (!id) return;
   if (id === 'goggles' && !modes.night) { notice('现在用不上护目镜，夜战再开', '#9fb0c0'); return; }
   if (id === 'boots' && !modes.swamp) { notice('现在用不上涉水靴，进了泥地再开', '#9fb0c0'); return; }
+  if (id === 'suit' && !modes.heat) { notice('现在用不上隔热服，起火再开', '#9fb0c0'); return; }
   player.items[slot] = null;
   fx[id] = CFG.items[id].dur;
   SFX.unlock();
@@ -3574,6 +3624,77 @@ function removeSwamp() {
   ground.material.color.setHex(0xffffff);
 }
 
+// 高温火区：六片随机火区，每波换位置。地面橙色光斑加一簇簇跳动的火苗
+const fireZones = [];
+let fireGroup = null;
+const flameMeshes = [], fireDecalGeos = [];
+const FIRE_DECAL_MAT = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
+const FLAME_MAT_A = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+const FLAME_MAT_B = new THREE.MeshBasicMaterial({ color: 0xff5a2a, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending });
+const FLAME_GEO = new THREE.ConeGeometry(0.32, 1.2, 6);
+FLAME_GEO.userData.shared = true;
+function inFire(x, z) {
+  for (let i = 0; i < fireZones.length; i++) {
+    const s = fireZones[i];
+    if ((x - s.x) * (x - s.x) + (z - s.z) * (z - s.z) < s.r * s.r) return true;
+  }
+  return false;
+}
+function removeFire() {
+  if (fireGroup) scene.remove(fireGroup);
+  fireDecalGeos.forEach(function (g) { g.dispose(); });
+  fireDecalGeos.length = 0; flameMeshes.length = 0; fireZones.length = 0; fireGroup = null;
+}
+function buildFire() {
+  removeFire();
+  fireGroup = new THREE.Group();
+  for (let i = 0; i < CFG.fire.zones; i++) {
+    let pos = null;
+    for (let t = 0; t < 40 && !pos; t++) {
+      const c = new THREE.Vector3((Math.random() * 2 - 1) * (ARENA - 7), 0, (Math.random() * 2 - 1) * (ARENA - 7));
+      if (isBlocked(c, 3.0)) continue;
+      if (fireZones.some(function (z) { return Math.hypot(z.x - c.x, z.z - c.z) < z.r + 4; })) continue;
+      if (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 6) continue;     // 别正好烧在玩家脚下
+      pos = c;
+    }
+    if (!pos) continue;
+    const r = 2.8 + Math.random() * 1.6;
+    fireZones.push({ x: pos.x, z: pos.z, r: r });
+    const dg = new THREE.CircleGeometry(r, 32);
+    fireDecalGeos.push(dg);
+    const d = new THREE.Mesh(dg, FIRE_DECAL_MAT);
+    d.rotation.x = -Math.PI / 2; d.position.set(pos.x, 0.025, pos.z);
+    fireGroup.add(d);
+    const n = 6 + Math.floor(r * 2);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * 6.283, rr = Math.random() * r * 0.85;
+      const f = new THREE.Mesh(FLAME_GEO, k % 2 ? FLAME_MAT_A : FLAME_MAT_B);
+      f.position.set(pos.x + Math.cos(a) * rr, 0.5, pos.z + Math.sin(a) * rr);
+      f.userData.phase = Math.random() * 6.28;
+      f.userData.base = 0.6 + Math.random() * 0.6;
+      fireGroup.add(f);
+      flameMeshes.push(f);
+    }
+  }
+  scene.add(fireGroup);
+}
+function updateFire(dt) {
+  for (let i = 0; i < flameMeshes.length; i++) {
+    const f = flameMeshes[i];
+    const s = f.userData.base * (0.75 + 0.35 * Math.sin(now * 14 + f.userData.phase));
+    f.scale.set(1, s * 1.4, 1);
+    f.position.y = 0.42 * s * 1.4;
+  }
+  el.fireTint.style.opacity = (player.burnT > 0 && fx.suit <= 0) ? 1 : 0;
+}
+// 火焰持续伤害：隔热服免疫，防火服减 70%。按帧累计，够 1 点才结算一次，免得每帧响一声
+let fireAcc = 0, fireSndT = 0;
+function fireTick(amount) {
+  if (fx.suit > 0 || !player.alive || state !== 'playing') return;
+  fireAcc += amount;
+  if (fireAcc >= 1) { const a = fireAcc; fireAcc = 0; damagePlayer(a, null, 'fire'); }
+}
+
 // 光照：白天 ↔ 夜战。夜战里头顶有一盏随行的灯；开了护目镜或买了夜视仪就亮回来
 const LIGHT_DAY = { zenith: new THREE.Color(0x2f5f99), horizon: new THREE.Color(0xb9c9d6), below: new THREE.Color(0x8e9aa5), fogNear: 45, fogFar: 170, sun: 2.6, hemi: 1.9, amb: 0.7, fill: 1.15 };
 const LIGHT_NIGHT = { zenith: new THREE.Color(0x050814), horizon: new THREE.Color(0x0e1628), below: new THREE.Color(0x07090f), fogNear: 14, fogFar: 64, sun: 0.12, hemi: 0.32, amb: 0.16, fill: 0.2 };
@@ -3616,6 +3737,12 @@ function checkModes() {
     modes.night = true;
     banner('夜战开始', '#4dd0ff');
     notice('视野受限 · 工具罐里有夜视护目镜，商店有永久夜视仪', '#7bdc6a');
+  }
+  if (!modes.heat && waveIndex >= CFG.modes.heatWave) {
+    modes.heat = true;
+    buildFire();
+    banner('高温', '#ff8a3d');
+    notice('地面起火会烧人 · 喷火兵背后的油罐打爆会炸它自己 · 工具罐里有隔热服，商店有防火服', '#ff8a3d');
   }
   if (!modes.swamp && waveIndex >= CFG.modes.swampWave) {
     modes.swamp = true;
@@ -3661,6 +3788,7 @@ const el = {
   streak: document.getElementById('streak'),
   goggleTint: document.getElementById('goggleTint'),
   slowTint: document.getElementById('slowTint'),
+  fireTint: document.getElementById('fireTint'),
   cardsHud: document.getElementById('cardsHud'),
   cardsPanel: document.getElementById('cardsPanel'),
   cardSlots: document.getElementById('cardSlots'),
@@ -3751,6 +3879,7 @@ function startWave() {
   el.countdown.classList.remove('show');
   SFX.wave();
   checkModes();
+  if (modes.heat) buildFire();                                   // 高温里火区每波换位置
   if (waveIndex >= CFG.modes.canisterWave) spawnCanisters(waveIndex >= CFG.modes.nightWave ? 3 : 2);
   bossTimer = bossWave ? 2.5 : 0;            // 开波两秒半后 Boss 登场
   if (bossWave) { banner('WAVE ' + waveIndex + '  ·  Boss 来袭', '#ff6b6b'); SFX.bossRoar(); }
@@ -3873,6 +4002,10 @@ const SHOP_GEAR = [
       show: function () { return waveIndex >= CFG.modes.swampWave - 2; },
       can: function () { return !upg.boots; }, cost: function () { return 160; },
       buy: function () { upg.boots = 1; } },
+    { name: '防火服', desc: '火焰伤害 -70%（永久）', once: true,
+      show: function () { return waveIndex >= CFG.modes.heatWave - 1; },
+      can: function () { return !upg.fireSuit; }, cost: function () { return 180; },
+      buy: function () { upg.fireSuit = 1; } },
     { name: '拾取无人机', desc: '自动把附近用得上的掉落捡回来', once: true,
       show: function () { return waveIndex >= CFG.pet.fromWave; },
       can: function () { return !pet.owned; }, cost: function () { return CFG.pet.price; },
@@ -4044,6 +4177,15 @@ function updatePlayer(dt) {
   player.pos.z = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, player.pos.z));
 
   player.onGround = resolveCollisions(player, P.radius, P.height);
+
+  // 高温：站在火区里持续掉血并被点燃，离开后还会烧两秒
+  if (modes.heat && inFire(player.pos.x, player.pos.z) && player.pos.y < 0.5) {
+    player.burnT = CFG.fire.burnTime;
+    fireTick(CFG.fire.dps * dt);
+  } else if (player.burnT > 0) {
+    player.burnT = Math.max(0, player.burnT - dt);
+    fireTick(CFG.fire.burnDps * dt);
+  }
 
   // 掉出场地兜底
   if (player.pos.y < -8) { player.pos.set(0, 2, 31); player.vel.set(0, 0, 0); }
@@ -4324,6 +4466,73 @@ function pickArcherPost() {
   if (best) { archerPost.x = best[0]; archerPost.y = best[1]; archerPost.z = best[2]; archerPost.ok = true; }
   else archerPost.ok = false;
 }
+
+// 喷火兵：凑到 4 到 7.5 米，抬管蓄力后朝玩家喷一秒多火；喷的时候站定
+function steerFlamer(e, distF, toFocus, sideDir, wp) {
+  const F = CFG.flamer;
+  if (e.sprayState) return new THREE.Vector3();
+  if (now > e.nextStrafeFlip) { e.sidestep *= -1; e.nextStrafeFlip = now + 1.5 + Math.random() * 2.5; }
+  if (distF > F.keepMax || !e.losOK) {
+    const d = wp ? _flowPt.clone().sub(e.pos).setY(0).normalize() : toFocus.clone();
+    return d.normalize().multiplyScalar(e.speed);
+  }
+  if (distF < F.keepMin) return toFocus.clone().negate().addScaledVector(sideDir, 0.4 * e.sidestep).normalize().multiplyScalar(e.speed);
+  return sideDir.clone().multiplyScalar(e.sidestep * e.speed * 0.4);
+}
+// 火焰用一簇小颗粒表示：每帧从喷口喷出几个，朝玩家方向飞，两帧就淡掉。
+// 做大圆锥在弱显卡上光栅化代价极高，小颗粒既便宜又更像火
+const FLAME_PUFF_GEO = new THREE.SphereGeometry(0.22, 6, 5);
+FLAME_PUFF_GEO.userData.shared = true;
+const FLAME_PUFF_MATS = [
+  new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+  new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+  new THREE.MeshBasicMaterial({ color: 0xff4a1a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+];
+const _fcTo = new THREE.Vector3();
+function spawnFlamePuffs(e) {
+  e.rig.cannonMuzzle.getWorldPosition(_fcFrom);
+  _fcTo.set(player.pos.x, player.pos.y + 1.0, player.pos.z).sub(_fcFrom);
+  const d = _fcTo.length();
+  if (d > 1e-3) _fcTo.multiplyScalar(1 / d);
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(FLAME_PUFF_GEO, FLAME_PUFF_MATS[(Math.random() * 3) | 0]);
+    m.position.copy(_fcFrom).addScaledVector(_fcTo, 0.4 + Math.random() * 0.6);
+    m.scale.setScalar(0.7 + Math.random() * 0.9);
+    scene.add(m);
+    particles.push({
+      mesh: m,
+      vel: _fcTo.clone().multiplyScalar(7 + Math.random() * 3).add(new THREE.Vector3((Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 2.4)),
+      life: 0.2 + Math.random() * 0.12, maxLife: 0.32, noGravity: true, sharedMat: true, sharedGeo: true,
+    });
+  }
+}
+const _fcFrom = new THREE.Vector3();
+function updateFlamer(e, dist, dt) {
+  const F = CFG.flamer;
+  const vol = Math.max(0.1, Math.min(1, 1 - dist / 30));
+  e.sprayCd -= dt;
+  if (e.sprayState === 'tele') {
+    e.sprayT -= dt;
+    if (e.sprayT <= 0) { e.sprayState = 'spray'; e.sprayT = F.sprayTime; SFX.flame(vol); }
+    return;
+  }
+  if (e.sprayState === 'spray') {
+    e.sprayT -= dt;
+    // 扇形判定：距离、夹角、视线，被打中就点燃
+    if (e.sees && e.losOK && dist < F.range) {
+      const fwdX = -Math.sin(e.group.rotation.y), fwdZ = -Math.cos(e.group.rotation.y);
+      const dot = (fwdX * (player.pos.x - e.pos.x) + fwdZ * (player.pos.z - e.pos.z)) / Math.max(0.01, dist);
+      if (dot >= Math.cos(F.halfAngle)) { player.burnT = CFG.fire.burnTime; fireTick(F.dps * dt); }
+    }
+    if (e.sprayT <= 0) { e.sprayState = null; e.sprayCd = F.cooldown; }
+    return;
+  }
+  if (e.sprayCd <= 0 && e.sees && e.losOK && dist < F.range + 1.5) {
+    e.sprayState = 'tele'; e.sprayT = F.telegraph;
+    SFX.flamePuff(vol);
+  }
+}
+function removeFlameCone(e) { /* 现在用粒子表示火焰，这里不用清理 */ }
 
 // 近战兵、自爆兵：看得见就冲，跟丢了就在最后暴露点附近乱找
 function steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp) {
@@ -4704,6 +4913,7 @@ function updateEnemies(dt) {
     else if (e.type === 'archer') wish = steerArcher(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'gunner') wish = steerGunner(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'boss') wish = steerBoss(e, distF, toFocus, sideDir, wp);
+    else if (e.type === 'flamer') wish = steerFlamer(e, distF, toFocus, sideDir, wp);
     else wish = steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp);
 
     if (modes.swamp && !flyer && inSwamp(e.pos.x, e.pos.z)) { wish.x *= 1 - CFG.modes.swampSlow; wish.z *= 1 - CFG.modes.swampSlow; }   // 泥地里的敌人也慢
@@ -4757,6 +4967,16 @@ function updateEnemies(dt) {
         e.stuckT = 0;
       }
       if (e.pos.y < -8) { e.pos.set(0, 1, 0); e.vel.set(0, 0, 0); }
+      // 高温：地面兵走进火区也会被烧
+      if (modes.heat && inFire(e.pos.x, e.pos.z) && e.pos.y < 0.5) {
+        e.fireAcc += CFG.fire.enemyDps * dt;
+        if (e.fireAcc >= 12) {
+          const a = e.fireAcc; e.fireAcc = 0;
+          const killed = damageEnemy(e, a, false);
+          if (!killed) spawnDamageNumber(e.pos.clone().setY(e.pos.y + 1.8), a, '');
+        }
+        if (e.dead) continue;
+      }
     }
 
     // 攻击
@@ -4768,6 +4988,8 @@ function updateEnemies(dt) {
       updateGunnerFire(e, dist, dt);
     } else if (e.type === 'boss') {
       updateBoss(e, dist, sameLevel, dt);
+    } else if (e.type === 'flamer') {
+      updateFlamer(e, dist, dt);
     } else if (e.type === 'boomer') {
       updateBoomer(e, dist, sameLevel, dt);
       if (e.dead) continue;                      // 自爆兵把自己炸没了
@@ -4778,8 +5000,15 @@ function updateEnemies(dt) {
     }
 
     e.group.position.copy(e.pos);
-    const face = e.sees ? toPlayer : toFocus;
-    e.group.rotation.y = Math.atan2(-face.x, -face.z);
+    // 转向有惯性：每秒最多转约 150°，绕到背后就有窗口打到油罐
+    if (e.faceYaw === undefined) e.faceYaw = e.group.rotation.y;
+    if (!flyer) {
+      const face = e.sees ? toPlayer : toFocus;
+      const want = Math.atan2(-face.x, -face.z);
+      let dy = Math.atan2(Math.sin(want - e.faceYaw), Math.cos(want - e.faceYaw));
+      e.faceYaw += Math.max(-dt * 2.6, Math.min(dt * 2.6, dy));
+      e.group.rotation.y = e.faceYaw;
+    }
     animateEnemy(e, dt);
   }
   if (anySees) reportAlert(); else alert.t += dt;
@@ -4999,6 +5228,18 @@ function animateEnemy(e, dt) {
     rig.armR.shoulder.rotation.z += ((-0.35 - draw * 0.15) - rig.armR.shoulder.rotation.z) * k;
     rig.armR.elbow.rotation.x += ((0.25 + pull) - rig.armR.elbow.rotation.x) * Math.min(1, dt * 20);
     if (rig.bowString) rig.bowString.position.z = 0.125 + Math.max(0, draw - e.releaseAnim * 0.6) * 0.16;
+  } else if (e.type === 'flamer') {
+    // 喷火兵：双手端着喷管，蓄力时抬管，喷的时候前顶并抖动
+    const tele = e.sprayState === 'tele', spray = e.sprayState === 'spray';
+    const shake = spray ? Math.sin(now * 40) * 0.04 : 0;
+    rig.armR.shoulder.rotation.x += ((tele ? 1.75 : 1.2) + shake - rig.armR.shoulder.rotation.x) * k;
+    rig.armR.elbow.rotation.x += ((tele ? 0.6 : 0.3) - rig.armR.elbow.rotation.x) * k;
+    rig.armL.shoulder.rotation.x += (1.1 + shake - rig.armL.shoulder.rotation.x) * k;
+    rig.armL.shoulder.rotation.z += (0.35 - rig.armL.shoulder.rotation.z) * k;
+    rig.armL.elbow.rotation.x += (0.8 - rig.armL.elbow.rotation.x) * k;
+    // 喷的时候每两帧吐一簇火
+    if (spray) { e.flameEmitT = (e.flameEmitT || 0) + dt; if (e.flameEmitT > 0.033) { e.flameEmitT = 0; spawnFlamePuffs(e); } }
+    else if (tele) { e.flameEmitT = 0.016; }
   } else if (e.type === 'boss') {
     // 督军：举臂蓄力震地、后仰蓄力冲撞、平时端枪扫射
     e.recoilAnim = Math.max(0, e.recoilAnim - dt * 4);
@@ -5032,10 +5273,13 @@ function animateEnemy(e, dt) {
   }
 }
 
-function damagePlayer(amount, srcPos) {
+function damagePlayer(amount, srcPos, kind) {
   if (!player.alive) return;
+  const fire = kind === 'fire';
+  if (fire && fx.suit > 0) return;                 // 隔热服：火焰伤害免疫
   player.lastHitFrom = srcPos ? srcPos.clone() : null;
   amount *= 1 - 0.06 * upg.armorReduce;            // 复合装甲减伤
+  if (fire && upg.fireSuit) amount *= 0.3;         // 防火服
   if (player.armor > 0) {                          // 护甲先吃掉大部分伤害
     const absorbed = Math.min(player.armor, amount * CFG.armor.absorb);
     player.armor -= absorbed;
@@ -5044,12 +5288,12 @@ function damagePlayer(amount, srcPos) {
   }
   player.health -= amount;
   player.lastHitTime = now;
-  reportAlert();
-  if (streak.n > 0) { streak.n = 0; updateStreakHud(); }
-  el.damage.style.opacity = Math.min(0.95, 0.45 + amount / 40);
-  showDamageDir(srcPos);
-  addTrauma(0.3 + amount / 60);
-  SFX.hurt();
+  if (!fire) reportAlert();
+  if (!fire && streak.n > 0) { streak.n = 0; updateStreakHud(); }   // 烧到不算被打断连杀
+  el.damage.style.opacity = fire ? Math.min(0.5, 0.25 + amount / 60) : Math.min(0.95, 0.45 + amount / 40);
+  if (!fire) showDamageDir(srcPos);
+  addTrauma(fire ? 0.03 : 0.3 + amount / 60);
+  if (!fire || now - fireSndT > 0.6) { SFX.hurt(); fireSndT = now; }
   updateHUD();
   if (player.health <= 0) {
     const ws = cardSlotFor('wind');
@@ -5085,12 +5329,13 @@ function updateEffects(dt) {
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
-    p.vel.y -= 14 * dt;
+    if (!p.noGravity) p.vel.y -= 14 * dt;
+    else p.vel.multiplyScalar(1 - dt * 3.5);
     p.mesh.position.addScaledVector(p.vel, dt);
     p.mesh.material.opacity = Math.max(0, p.life / p.maxLife);
     if (p.life <= 0) {
       scene.remove(p.mesh);
-      p.mesh.material.dispose();
+      if (!p.sharedMat) p.mesh.material.dispose();
       particles.splice(i, 1);
     }
   }
@@ -5180,6 +5425,7 @@ function stepGame(dt) {
     updateBooms(dt);
     updatePet(dt);
     for (const key in fx) if (fx[key] > 0) fx[key] = Math.max(0, fx[key] - dt);
+  updateFire(dt);
     if (streak.n > 0 && now - streak.t > 8) { streak.n = 0; updateStreakHud(); }   // 8 秒不杀，连杀断
   }
   updateLighting(dt);
@@ -5296,12 +5542,12 @@ function reset() {
   player.stealthArmed = true; player.stealthLeft = CFG.hedge.stealthTime; player.hedgeOutT = 99; player.wasHidden = false; playerTrail.length = 0;
   for (const key in fx) fx[key] = 0;
   player.items = [null, null]; renderItems();
-  modes.armor = modes.night = modes.swamp = false; removeSwamp();
+  modes.armor = modes.night = modes.swamp = modes.heat = false; removeSwamp(); removeFire(); player.burnT = 0;
   streak.n = 0; updateStreakHud();
   cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; renderCards();
   cardChoiceAt = -1; weapon.spin = 0; bossTimer = 0;
   shockwaves.forEach(function (s) { scene.remove(s.mesh); s.mesh.material.dispose(); }); shockwaves.length = 0;
-  el.bossbar.classList.remove('show'); el.cardsPanel.classList.add('hidden'); el.slowTint.style.opacity = 0;
+  el.bossbar.classList.remove('show'); el.cardsPanel.classList.add('hidden'); el.slowTint.style.opacity = 0; el.fireTint.style.opacity = 0; fireAcc = 0;
   archerPost.ok = false; postTimer = 0;
   pendingBooms.forEach(function (b) { disposeEnemy(b.enemy); }); pendingBooms.length = 0;
   restoreBarrels();
@@ -5318,7 +5564,7 @@ function reset() {
   arsenal.forEach(function (a) { a.up = {}; a.parts = 0; a.mag = a.def.magSize; a.reserve = a.def.reserveStart; a.unlocked = !!a.def.defaultUnlocked; });
   renderSlots();
   coins = 0;
-  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0;
+  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0; upg.fireSuit = 0;
   player.armor = 0;
   refreshGunAttachments();
   refreshArmorVisuals();
@@ -5463,7 +5709,8 @@ window.__arena = {
   alert: alert, pickEnemyType: pickEnemyType, pendingBooms: pendingBooms, archerPost: archerPost, hedges: hedges,
   buildEnemyModel: buildEnemyModel, makeEnemyMats: makeEnemyMats, scene: scene, enemyHitboxes: enemyHitboxes,
   modes: modes, fx: fx, streak: streak, useItem: useItem, giveItem: giveItem, spawnCanisters: spawnCanisters,
-  enemyArmor: enemyArmor, playerPen: playerPen, inSwamp: inSwamp, checkModes: checkModes,
+  enemyArmor: enemyArmor, playerPen: playerPen, inSwamp: inSwamp, inFire: inFire, checkModes: checkModes, buildFire: buildFire, fireZones: fireZones,
+  _sub: { updatePlayer: updatePlayer, updateEnemies: updateEnemies, updateWaves: updateWaves, updateProjectiles: updateProjectiles, updateBarrels: updateBarrels, updateBooms: updateBooms, updatePet: updatePet, updateCorpses: updateCorpses, updateEffects: updateEffects, updateLighting: updateLighting, updateFire: updateFire, updateShockwaves: updateShockwaves },
   startWave: startWave, damagePlayer: damagePlayer, reset: reset, swampZones: swampZones,
   cards: cards, useCard: useCard, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
   get lightK() { return lightK; },
