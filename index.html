@@ -173,46 +173,68 @@
     color: #ffd24d; font-variant-numeric: tabular-nums; }
   .dn.coin { color: #ffd24d; font-size: 15px; }
 
-  /* 补给站（波次间商店） */
+  /* 补给站（波次间商店：按已携带枪支与能力分页签切换，单屏紧凑不翻页） */
   #shop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(6,9,14,.82); backdrop-filter: blur(5px); z-index: 5; }
-  #shop .panel { width: min(1320px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto;
-    padding: 24px 26px; background: rgba(18,24,33,.94); border: 1px solid rgba(255,255,255,.12); }
-  .shop-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 18px; }
-  .shop-head h2 { font-size: 26px; letter-spacing: .12em; }
-  .shop-head .sub { opacity: .6; font-size: 13px; margin-top: 4px; }
-  #shopCoins { color: #ffd24d; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #loadoutRow { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-  .loname { font-size: 12px; letter-spacing: .2em; opacity: .7; white-space: nowrap; }
-  #bagSlots { display: flex; gap: 8px; }
-  .bagslot { display: flex; gap: 8px; align-items: baseline; padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  #shop .panel { width: min(940px, calc(100vw - 32px)); max-height: calc(100vh - 28px); overflow: auto;
+    padding: 20px 24px; background: rgba(18,24,33,.96); border: 1px solid rgba(255,255,255,.14);
+    box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+  .shop-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .shop-head h2 { font-size: 22px; letter-spacing: .12em; }
+  .shop-head .sub { opacity: .62; font-size: 12px; margin-top: 3px; }
+  #shopCoins { color: #ffd24d; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #shopTabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,.10); }
+  .shoptab { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px;
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; color: rgba(232,238,245,.75);
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); transition: .12s; }
+  .shoptab:hover { background: rgba(255,255,255,.09); color: #fff; }
+  .shoptab.active { background: rgba(77,208,255,.15); border-color: var(--accent); color: #fff; }
+  .shoptab .slotno { font-size: 10px; padding: 1px 5px; background: rgba(255,255,255,.10); color: var(--accent); font-weight: 700; }
+  .shoptab .dot { width: 6px; height: 6px; border-radius: 50%; background: #ffd24d; }
+  .shoptab.armory { margin-left: auto; }
+  #loadoutRow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .loname { font-size: 12px; letter-spacing: .14em; opacity: .72; white-space: nowrap; }
+  #bagSlots { display: flex; gap: 8px; flex-wrap: wrap; }
+  .bagslot { display: flex; gap: 8px; align-items: baseline; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer;
     color: var(--hud); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.16); }
   .bagslot b { font-size: 11px; opacity: .6; }
-  .bagslot.sel { border-color: var(--accent); color: var(--accent); }
-  #bagList { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .bagitem { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font: inherit; text-align: left; cursor: pointer;
-    color: var(--hud); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.16); }
+  .bagslot.sel { border-color: var(--accent); color: var(--accent); background: rgba(77,208,255,.10); }
+  #bagList { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; }
+  .bagitem { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; font: inherit; text-align: left; cursor: pointer;
+    color: var(--hud); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.14); }
+  .bagitem:hover:not(:disabled) { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.08); }
   .bagitem b { font-size: 13px; }
-  .bagitem span { font-size: 11px; opacity: .6; }
-  .bagitem.on { border-color: var(--ok); }
-  .bagitem.on span { color: var(--ok); opacity: .9; }
-  .bagitem.locked { opacity: .35; cursor: default; }
-  #shopCols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
-  @media (max-width: 820px) { #shopCols { grid-template-columns: 1fr; } }
-  .shop-col h3 { font-size: 12px; letter-spacing: .2em; opacity: .7; margin-bottom: 10px; font-weight: 600; }
-  .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; padding: 10px 12px; margin-bottom: 8px;
-    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+  .bagitem span { font-size: 11px; opacity: .65; }
+  .bagitem.on { border-color: var(--ok); background: rgba(102,224,138,.08); }
+  .bagitem.on span { color: var(--ok); opacity: .95; }
+  .bagitem.locked { opacity: .45; cursor: default; }
+  #shopCols { min-height: 215px; }
+  .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 680px) { .shop-grid { grid-template-columns: 1fr; } }
+  .shop-sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .shop-sec-head h3 { font-size: 13px; letter-spacing: .16em; opacity: .85; font-weight: 700; }
+  .shop-sec-head span { font-size: 12px; opacity: .55; }
+  .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; padding: 10px 12px;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
   .shop-item .nm { font-weight: 600; font-size: 14px; }
-  .shop-item .ds { font-size: 12px; opacity: .65; }
+  .shop-item .ds { font-size: 12px; opacity: .66; }
   .pips { display: flex; gap: 3px; margin-top: 3px; }
   .pips i { width: 14px; height: 4px; background: rgba(255,255,255,.15); }
   .pips i.on { background: var(--accent); }
   .shop-item button { grid-row: 1 / span 3; grid-column: 2; align-self: center; min-width: 78px; padding: 8px 10px;
     font: inherit; font-weight: 700; color: #1a1300; background: #ffd24d; border: 0; cursor: pointer; }
   .shop-item button:disabled { background: rgba(255,255,255,.1); color: rgba(255,255,255,.4); cursor: default; }
-  .shop-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; }
-  .shop-foot span { font-size: 12px; opacity: .55; }
-  #shopGo { padding: 12px 22px; font: inherit; font-weight: 700; letter-spacing: .08em; color: #062030;
+  .shop-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.10); }
+  #shopQuick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quickbtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; font: inherit; font-size: 12px;
+    font-weight: 600; cursor: pointer; color: var(--hud); background: rgba(255,255,255,.06);
+    border: 1px solid rgba(255,255,255,.16); }
+  .quickbtn b { color: #ffd24d; }
+  .quickbtn:hover:not(:disabled) { border-color: #ffd24d; background: rgba(255,210,77,.12); }
+  .quickbtn:disabled { opacity: .38; cursor: default; }
+  #shopGo { padding: 11px 22px; font: inherit; font-weight: 700; letter-spacing: .08em; color: #062030;
     background: var(--accent); border: 0; cursor: pointer; white-space: nowrap; }
 </style>
 </head>
@@ -276,11 +298,14 @@
       <div><h2 id="shopTitle">补给站</h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
-    <div id="loadoutRow"><div class="loname">装备栏（4 格）</div><div id="bagSlots"></div></div>
-    <div id="bagList"></div>
+    <div id="shopTabs"></div>
     <div id="shopCols"></div>
+    <div id="armoryWrap" class="hidden">
+      <div id="loadoutRow"><div class="loname">装备栏（4 格）· 先选槽位再点枪械</div><div id="bagSlots"></div></div>
+      <div id="bagList"></div>
+    </div>
     <div class="shop-foot">
-      <span>击杀赚金币，清波有奖励。战场上捡到的武器零件和护甲片也会累积，但商店升级效果更强</span>
+      <div id="shopQuick"></div>
       <button id="shopGo">开始下一波 →</button>
     </div>
   </div>
@@ -443,10 +468,10 @@ const CFG = {
     combatFromWave: 6, gunPrice: 120, gunDps: 14, gunRange: 14, fireInterval: 0.35, gunDpsPerLevel: 7, gunMaxLevel: 2 },
   // 清波宝箱：掉在离玩家这段距离的空地上，金币保底再随机一样
   chest: { coinBase: 30, coinPerWave: 10, minDist: 10, maxDist: 22 },
-  // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声，横移能躲
+  // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声；站着不动几乎必中，横移变向能躲
   archer: {
     health: 60, speed: 2.6, keepMin: 11, keepMax: 26, fromWave: 6, maxAlive: 2,
-    fireCooldown: 2.6, drawTime: 0.65, arrowSpeed: 22, arrowDamage: 14, arrowGravity: 9.8, aimLead: 0.35, aimError: 1.2,
+    fireCooldown: 2.5, drawTime: 0.62, arrowSpeed: 26, arrowDamage: 14, arrowGravity: 9.8, aimLead: 0.52, aimError: 0.26,
     score: 150,
   },
   // 飞行兵：第 7 波起。悬在半空绕圈，朝下打短点射，要抬头打；从上面看得见绿篱里的你
@@ -4843,13 +4868,14 @@ function fireBullet(from, target, speed, dmg) {
   projectiles.push({ kind: 'bullet', mesh: core, vel: vel, life: 1.6, dmg: dmg || (CFG.flyer.bulletDamage + waveIndex * 0.5) });
 }
 
-const _tmpA = new THREE.Vector3();
+const _tmpA = new THREE.Vector3(), _prevP = new THREE.Vector3(), _segP = new THREE.Vector3();
 function updateProjectiles(dt) {
   if (cards.active.slow > 0) dt *= 0.4;            // 时缓卡：子弹也慢
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i];
     pr.life -= dt;
     const pos = pr.mesh.position;
+    _prevP.copy(pos);
     if (!pr.stuck) {
       if (pr.gravity) pr.vel.y -= pr.gravity * dt;
       pos.addScaledVector(pr.vel, dt);
@@ -4859,13 +4885,20 @@ function updateProjectiles(dt) {
     }
 
     let hit = pr.life <= 0 || pos.y < 0.03;
-    // 玩家：按一根竖直线段近似身体
+    // 玩家：用本帧飞行线段（prev→pos）对身体圆柱做最近点检测，防止高速箭矢/子弹单帧穿透漏判
     if (!hit && state === 'playing') {
-      const rad = pr.kind === 'arrow' ? 0.42 : 0.5;
-      const cy = Math.max(player.pos.y + 0.3, Math.min(player.pos.y + 1.6, pos.y));
-      const dx = pos.x - player.pos.x, dy = pos.y - cy, dz = pos.z - player.pos.z;
+      const rad = pr.kind === 'arrow' ? 0.48 : 0.5;
+      const sx = pos.x - _prevP.x, sy = pos.y - _prevP.y, sz = pos.z - _prevP.z;
+      const slen2 = sx * sx + sy * sy + sz * sz;
+      const midY = player.pos.y + 1.0;
+      let t = slen2 > 1e-8 ? ((player.pos.x - _prevP.x) * sx + (midY - _prevP.y) * sy + (player.pos.z - _prevP.z) * sz) / slen2 : 1;
+      t = Math.max(0, Math.min(1, t));
+      _segP.set(_prevP.x + sx * t, _prevP.y + sy * t, _prevP.z + sz * t);
+      const cy = Math.max(player.pos.y + 0.25, Math.min(player.pos.y + 1.65, _segP.y));
+      const dx = _segP.x - player.pos.x, dy = _segP.y - cy, dz = _segP.z - player.pos.z;
       if (dx * dx + dy * dy + dz * dz < rad * rad) {
-        damagePlayer(pr.dmg, pos.clone().sub(pr.vel), pr.kind === 'arrow' ? 'arrow' : 'bullet');
+        pos.copy(_segP);
+        damagePlayer(pr.dmg, _prevP.clone(), pr.kind === 'arrow' ? 'arrow' : 'bullet');
         hit = true;
       }
     }
@@ -5660,6 +5693,9 @@ const el = {
   coins: document.getElementById('coins'),
   shop: document.getElementById('shop'),
   shopCols: document.getElementById('shopCols'),
+  shopTabs: document.getElementById('shopTabs'),
+  shopQuick: document.getElementById('shopQuick'),
+  armoryWrap: document.getElementById('armoryWrap'),
   bagSlots: document.getElementById('bagSlots'),
   bagList: document.getElementById('bagList'),
   shopCoins: document.getElementById('shopCoins'),
@@ -5840,89 +5876,120 @@ const SHOP_ITEMS = [
     upItem(4, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
   ],
   [
-    upItem(6, 'dmg', '强化线圈', '伤害 +12%', 5, 90),
-    upItem(6, 'mag', '扩容电容', '弹容 +1 发', 2, 70),
-    upItem(6, 'reload', '快速充能', '换弹时间 -15%', 3, 70),
-    upItem(6, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
-  ],
-  [
     upItem(5, 'dmg', '高爆弹头', '爆炸伤害 +12%', 5, 90),
     upItem(5, 'mag', '扩容弹仓', '弹仓 +1 发', 2, 70),
     upItem(5, 'reload', '快速装填', '换弹时间 -15%', 3, 60),
     upItem(5, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
   ],
+  [
+    upItem(6, 'dmg', '强化线圈', '伤害 +12%', 5, 90),
+    upItem(6, 'mag', '扩容电容', '弹容 +1 发', 2, 70),
+    upItem(6, 'reload', '快速充能', '换弹时间 -15%', 3, 70),
+    upItem(6, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
+  ],
 ];
-const SHOP_GEAR = [
-    { name: '护甲扩容', desc: '护甲上限 +25，并补上这 25', max: 4,
-      level: function () { return upg.armorCap; }, cost: function () { return price(70, upg.armorCap); },
-      buy: function () { upg.armorCap++; player.armor = Math.min(maxArmor(), player.armor + CFG.armor.perLevel); } },
-    { name: '复合装甲', desc: '受到的所有伤害 -6%', max: 3,
-      level: function () { return upg.armorReduce; }, cost: function () { return price(100, upg.armorReduce); },
-      buy: function () { upg.armorReduce++; } },
-    { name: '纳米修复', desc: '脱战回血提前 1 秒、速度 +40%', max: 3,
-      level: function () { return upg.regen; }, cost: function () { return price(80, upg.regen); },
-      buy: function () { upg.regen++; } },
-    { name: '修复护甲', desc: '护甲补满', once: true,
-      can: function () { return player.armor < maxArmor(); }, cost: function () { return 40; },
-      buy: function () { player.armor = maxArmor(); } },
-    { name: '急救包', desc: '生命补满', once: true,
-      can: function () { return player.health < P.maxHealth; }, cost: function () { return 40; },
-      buy: function () { player.health = P.maxHealth; } },
-    { name: '弹药补给', desc: '已解锁的枪备弹补满', once: true,
-      can: function () { return arsenal.some(function (a) { return a.unlocked && a.reserve < a.def.reserveMax; }); },
-      cost: function () { return 30; },
-      buy: function () { arsenal.forEach(function (a) { if (a.unlocked) a.reserve = a.def.reserveMax; }); } },
-    { name: '夜视仪', desc: '夜战里视野开阔（永久）', once: true,
-      show: function () { return waveIndex >= CFG.modes.nightWave - 1; },
-      can: function () { return !upg.nvg; }, cost: function () { return 200; },
-      buy: function () { upg.nvg = 1; } },
-    { name: '涉水靴', desc: '泥地不再减速（永久）', once: true,
-      show: function () { return waveIndex >= CFG.modes.swampWave - 2; },
-      can: function () { return !upg.boots; }, cost: function () { return 160; },
-      buy: function () { upg.boots = 1; } },
-    { name: '冰爪', desc: '冰面上不打滑（永久）', once: true,
-      show: function () { return waveIndex >= CFG.ice.fromWave - 2; },
-      can: function () { return !upg.grip; }, cost: function () { return 180; },
-      buy: function () { upg.grip = 1; } },
-    { name: '避雷针', desc: '雷只劈敌人（永久）', once: true,
-      show: function () { return waveIndex >= CFG.modes.stormWave - 1; },
-      can: function () { return !upg.rod; }, cost: function () { return 200; },
-      buy: function () { upg.rod = 1; } },
-    { name: '防火服', desc: '火焰伤害 -70%（永久）', once: true,
-      show: function () { return waveIndex >= CFG.modes.heatWave - 1; },
-      can: function () { return !upg.fireSuit; }, cost: function () { return 180; },
-      buy: function () { upg.fireSuit = 1; } },
-    { name: '拾取无人机', desc: '自动把附近用得上的掉落捡回来', once: true,
-      show: function () { return waveIndex >= CFG.pet.fromWave; },
-      can: function () { return !pet.owned; }, cost: function () { return CFG.pet.price; },
-      buy: function () { pet.owned = true; buildDrone(); } },
-    { name: '无人机速度', desc: '飞行速度 +' + CFG.pet.speedPerLevel + ' 米/秒', max: 2,
-      show: function () { return pet.owned; },
-      level: function () { return pet.speedLvl; }, cost: function () { return price(80, pet.speedLvl); },
-      buy: function () { pet.speedLvl++; refreshDroneLook(); } },
-    { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波激活）', max: 2,
-      show: function () { return pet.owned; },
-      level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
-      buy: function () { pet.gunLvl++; refreshDroneLook(); } },
-    { name: '拾取半径', desc: '拾取半径 +' + CFG.pet.radiusPerLevel + ' 米', max: 2,
-      show: function () { return pet.owned; },
-      level: function () { return pet.radiusLvl; }, cost: function () { return price(80, pet.radiusLvl); },
-      buy: function () { pet.radiusLvl++; refreshDroneLook(); } },
+const SHOP_SURVIVAL = [
+  { name: '护甲扩容', desc: '护甲上限 +25，并补上这 25', max: 4,
+    level: function () { return upg.armorCap; }, cost: function () { return price(70, upg.armorCap); },
+    buy: function () { upg.armorCap++; player.armor = Math.min(maxArmor(), player.armor + CFG.armor.perLevel); } },
+  { name: '复合装甲', desc: '受到的所有伤害 -6%', max: 3,
+    level: function () { return upg.armorReduce; }, cost: function () { return price(100, upg.armorReduce); },
+    buy: function () { upg.armorReduce++; } },
+  { name: '纳米修复', desc: '脱战回血提前 1 秒、速度 +40%', max: 3,
+    level: function () { return upg.regen; }, cost: function () { return price(80, upg.regen); },
+    buy: function () { upg.regen++; } },
 ];
-function buildShop() {
-  const cols = [];
-  loadout.forEach(function (i) { if (i !== null && arsenal[i].unlocked) cols.push({ title: arsenal[i].def.name, items: SHOP_ITEMS[i] }); });
-  const locked = arsenal.filter(function (a) { return !a.unlocked; });
-  if (locked.length) {
-    cols.push({ title: '未解锁', items: locked.map(function (a) {
-      return { name: a.def.name, desc: a.def.gatling ? '第 ' + a.def.unlockWave + ' 波的 Boss 掉落' : '第 ' + a.def.unlockWave + ' 波起，击败狙击兵掉落枪械箱', locked: true };
-    }) });
+const SHOP_REFILL = [
+  { name: '修复护甲', desc: '护甲补满', once: true,
+    can: function () { return player.armor < maxArmor(); }, cost: function () { return 40; },
+    buy: function () { player.armor = maxArmor(); } },
+  { name: '急救包', desc: '生命补满', once: true,
+    can: function () { return player.health < P.maxHealth; }, cost: function () { return 40; },
+    buy: function () { player.health = P.maxHealth; } },
+  { name: '弹药补给', desc: '已解锁的枪备弹补满', once: true,
+    can: function () { return arsenal.some(function (a) { return a.unlocked && a.reserve < a.def.reserveMax; }); },
+    cost: function () { return 30; },
+    buy: function () { arsenal.forEach(function (a) { if (a.unlocked) a.reserve = a.def.reserveMax; }); } },
+];
+const SHOP_ENV = [
+  { name: '夜视仪', desc: '夜战里视野开阔（永久）', once: true,
+    show: function () { return waveIndex >= CFG.modes.nightWave - 1; },
+    can: function () { return !upg.nvg; }, cost: function () { return 200; },
+    buy: function () { upg.nvg = 1; } },
+  { name: '涉水靴', desc: '泥地不再减速（永久）', once: true,
+    show: function () { return waveIndex >= CFG.modes.swampWave - 2; },
+    can: function () { return !upg.boots; }, cost: function () { return 160; },
+    buy: function () { upg.boots = 1; } },
+  { name: '防火服', desc: '火焰伤害 -70%（永久）', once: true,
+    show: function () { return waveIndex >= CFG.modes.heatWave - 1; },
+    can: function () { return !upg.fireSuit; }, cost: function () { return 180; },
+    buy: function () { upg.fireSuit = 1; } },
+  { name: '避雷针', desc: '雷只劈敌人（永久）', once: true,
+    show: function () { return waveIndex >= CFG.modes.stormWave - 1; },
+    can: function () { return !upg.rod; }, cost: function () { return 200; },
+    buy: function () { upg.rod = 1; } },
+  { name: '冰爪', desc: '冰面上不打滑（永久）', once: true,
+    show: function () { return waveIndex >= CFG.ice.fromWave - 2; },
+    can: function () { return !upg.grip; }, cost: function () { return 180; },
+    buy: function () { upg.grip = 1; } },
+];
+const SHOP_DRONE = [
+  { name: '拾取无人机', desc: '自动把附近用得上的掉落捡回来', once: true,
+    show: function () { return waveIndex >= CFG.pet.fromWave; },
+    can: function () { return !pet.owned; }, cost: function () { return CFG.pet.price; },
+    buy: function () { pet.owned = true; buildDrone(); } },
+  { name: '无人机速度', desc: '飞行速度 +' + CFG.pet.speedPerLevel + ' 米/秒', max: 2,
+    show: function () { return pet.owned; },
+    level: function () { return pet.speedLvl; }, cost: function () { return price(80, pet.speedLvl); },
+    buy: function () { pet.speedLvl++; refreshDroneLook(); } },
+  { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波激活）', max: 2,
+    show: function () { return pet.owned; },
+    level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
+    buy: function () { pet.gunLvl++; refreshDroneLook(); } },
+  { name: '拾取半径', desc: '拾取半径 +' + CFG.pet.radiusPerLevel + ' 米', max: 2,
+    show: function () { return pet.owned; },
+    level: function () { return pet.radiusLvl; }, cost: function () { return price(80, pet.radiusLvl); },
+    buy: function () { pet.radiusLvl++; refreshDroneLook(); } },
+];
+const SHOP_GEAR = SHOP_SURVIVAL.concat(SHOP_REFILL, SHOP_ENV, SHOP_DRONE);
+
+let shopTab = null;   // 当前选中的页签 id（例如 'w:0' / 'survival' / 'env' / 'drone' / 'armory'）
+function buildShopTabs() {
+  const tabs = [];
+  // 只列出当前装备栏里携带的枪支（不携带不占地方）
+  loadout.forEach(function (wIdx, slotIdx) {
+    if (wIdx !== null && arsenal[wIdx].unlocked) {
+      tabs.push({
+        id: 'w:' + wIdx,
+        label: arsenal[wIdx].def.short,
+        slotNo: slotIdx + 1,
+        title: arsenal[wIdx].def.name + ' · 枪械改装',
+        sub: '已装备在第 ' + (slotIdx + 1) + ' 格 · 战场掉落武器零件也会同步累积',
+        items: SHOP_ITEMS[wIdx],
+      });
+    }
+  });
+  tabs.push({ id: 'survival', label: '护甲与生存', title: '护甲与生存能力', sub: '提升护甲上限、全伤害减免与脱战修复效率', items: SHOP_SURVIVAL });
+  if (SHOP_ENV.some(function (it) { return !it.show || it.show(); })) {
+    tabs.push({ id: 'env', label: '环境专精', title: '永久环境防护装备', sub: '针对夜战、沼泽、高温、雷雨与冰面的永久克制装备', items: SHOP_ENV });
   }
-  cols.push({ title: '护甲、补给与无人机', items: SHOP_GEAR });
-  return cols;
+  if (SHOP_DRONE.some(function (it) { return !it.show || it.show(); })) {
+    tabs.push({ id: 'drone', label: '无人机', title: '伴随战斗无人机', sub: '自动拾取补给、高空火力支援，升级实时解锁机身模块', items: SHOP_DRONE });
+  }
+  tabs.push({ id: 'armory', label: '换装 / 武器库', title: '武器库与装备栏', sub: '最多同时携带 4 把枪，换装后上方页签只显示当前携带枪支', armory: true, items: [] });
+  return tabs;
+}
+function buildShop() { return buildShopTabs(); }
+function tabHasAffordable(tab) {
+  if (!tab.items || !tab.items.length) return false;
+  return tab.items.some(function (it) {
+    if (it.show && !it.show()) return false;
+    const usable = it.once ? it.can() : it.level() < it.max;
+    return usable && coins >= it.cost();
+  });
 }
 
-// 补给站顶部的装备栏：先点一个格，再点背包里的枪放进去；再点同一把就卸下
+// 补给站武器库：先点一个格，再点武器库里的枪放进去；再点同一把就卸下
 let bagSlot = 0;
 function renderLoadout() {
   if (!el.bagSlots) return;
@@ -5932,7 +5999,7 @@ function renderLoadout() {
     b.className = 'bagslot' + (bagSlot === i ? ' sel' : '');
     const w = loadout[i];
     b.innerHTML = '<b>' + (i + 1) + '</b>' + (w === null ? '<span>空</span>' : '<span>' + arsenal[w].def.short + '</span>');
-    b.addEventListener('click', function () { bagSlot = i; renderLoadout(); renderBag(); });
+    b.addEventListener('click', function () { bagSlot = i; renderLoadout(); });
     el.bagSlots.appendChild(b);
   }
   el.bagList.innerHTML = '';
@@ -5940,14 +6007,14 @@ function renderLoadout() {
     const b = document.createElement('button');
     const equipped = loadout.indexOf(idx);
     b.className = 'bagitem' + (a.unlocked ? '' : ' locked') + (equipped >= 0 ? ' on' : '');
-    b.innerHTML = '<b>' + a.def.name + '</b><span>' + (a.unlocked ? (equipped >= 0 ? '已装在第 ' + (equipped + 1) + ' 格' : '在背包里') : '未解锁') + '</span>';
+    const lockHint = a.def.gatling ? ('第 ' + a.def.unlockWave + ' 波 Boss 掉落') : ('第 ' + a.def.unlockWave + ' 波起击败狙击兵掉落');
+    b.innerHTML = '<b>' + a.def.name + '</b><span>' + (a.unlocked ? (equipped >= 0 ? '已装在第 ' + (equipped + 1) + ' 格（点此卸下）' : '已解锁 · 点此装入第 ' + (bagSlot + 1) + ' 格') : lockHint) + '</span>';
     b.disabled = !a.unlocked;
     b.addEventListener('click', function () {
       if (!a.unlocked) return;
-      if (loadout[bagSlot] === idx) equipWeapon(bagSlot, null);   // 点同一个＝卸下
+      if (loadout[bagSlot] === idx) equipWeapon(bagSlot, null);
       else equipWeapon(bagSlot, idx);
-      renderLoadout();
-      renderBag();
+      renderShop();
     });
     el.bagList.appendChild(b);
   });
@@ -5956,27 +6023,53 @@ function renderBag() { renderLoadout(); }
 
 function renderShop() {
   el.shopCoins.textContent = '◆ ' + coins;
-  renderLoadout();
+  const tabs = buildShopTabs();
+  if (!shopTab || !tabs.some(function (t) { return t.id === shopTab; })) {
+    shopTab = tabs[0] ? tabs[0].id : 'survival';
+  }
+  const activeTab = tabs.find(function (t) { return t.id === shopTab; }) || tabs[0];
+
+  // 顶部紧凑页签栏：仅展示已携带枪支 + 已解锁能力分类 + 换装武器库
+  el.shopTabs.innerHTML = '';
+  tabs.forEach(function (tab) {
+    const btn = document.createElement('button');
+    btn.className = 'shoptab' + (tab.id === activeTab.id ? ' active' : '') + (tab.armory ? ' armory' : '');
+    if (tab.slotNo) {
+      const no = document.createElement('span'); no.className = 'slotno'; no.textContent = tab.slotNo;
+      btn.appendChild(no);
+    }
+    btn.appendChild(document.createTextNode(tab.label));
+    if (tabHasAffordable(tab)) {
+      const dot = document.createElement('i'); dot.className = 'dot'; dot.title = '有可购买的升级';
+      btn.appendChild(dot);
+    }
+    btn.addEventListener('click', function () { shopTab = tab.id; renderShop(); });
+    el.shopTabs.appendChild(btn);
+  });
+
+  // 主区域：点哪个页签就只展开对应内容，单屏紧凑不翻页
   el.shopCols.innerHTML = '';
-  buildShop().forEach(function (col) {
-    const c = document.createElement('div');
-    c.className = 'shop-col';
-    const h = document.createElement('h3');
-    h.textContent = col.title;
-    c.appendChild(h);
-    col.items.forEach(function (it) {
+  const head = document.createElement('div');
+  head.className = 'shop-sec-head';
+  head.innerHTML = '<h3>' + activeTab.title + '</h3><span>' + activeTab.sub + '</span>';
+  el.shopCols.appendChild(head);
+
+  if (activeTab.armory) {
+    el.shopCols.style.minHeight = '0';
+    el.armoryWrap.classList.remove('hidden');
+    renderLoadout();
+  } else {
+    el.shopCols.style.minHeight = '';
+    el.armoryWrap.classList.add('hidden');
+    const grid = document.createElement('div');
+    grid.className = 'shop-grid';
+    activeTab.items.forEach(function (it) {
       if (it.show && !it.show()) return;
       const row = document.createElement('div');
       row.className = 'shop-item';
       const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
       const ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = it.desc;
       row.append(nm, ds);
-      if (it.locked) {
-        // 还没解锁的枪只列个获取方式，不能买
-        const lb = document.createElement('button');
-        lb.textContent = '待解锁'; lb.disabled = true;
-        row.appendChild(lb); c.appendChild(row); return;
-      }
       let maxed = false;
       if (!it.once) {
         const pips = document.createElement('div');
@@ -5993,7 +6086,7 @@ function renderShop() {
       const btn = document.createElement('button');
       const cost = it.cost();
       const usable = it.once ? it.can() : !maxed;
-      btn.textContent = maxed ? '已满' : (it.once && !usable ? '不需要' : '◆ ' + cost);
+      btn.textContent = maxed ? '已满' : (it.once && !usable ? '已拥有' : '◆ ' + cost);
       btn.disabled = !usable || coins < cost;
       btn.addEventListener('click', function () {
         if (btn.disabled) return;
@@ -6006,9 +6099,29 @@ function renderShop() {
         renderShop();
       });
       row.appendChild(btn);
-      c.appendChild(row);
+      grid.appendChild(row);
     });
-    el.shopCols.appendChild(c);
+    el.shopCols.appendChild(grid);
+  }
+
+  // 底部常驻一键快捷补给条（修复护甲 / 急救包 / 弹药补给），任何页签下都能一键补满
+  el.shopQuick.innerHTML = '';
+  SHOP_REFILL.forEach(function (it) {
+    const cost = it.cost();
+    const usable = it.can();
+    const qb = document.createElement('button');
+    qb.className = 'quickbtn';
+    qb.innerHTML = it.name + (usable ? ' <b>◆' + cost + '</b>' : ' <span style="opacity:.6">已满</span>');
+    qb.disabled = !usable || coins < cost;
+    qb.addEventListener('click', function () {
+      if (qb.disabled) return;
+      coins -= cost;
+      it.buy();
+      SFX.buy();
+      updateHUD();
+      renderShop();
+    });
+    el.shopQuick.appendChild(qb);
   });
 }
 
@@ -6449,9 +6562,9 @@ function updateArcherDodge(dt) {
         const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
         if (d < 5 || d > 32 || !e.sees) continue;
         e.dodgeCd = now + 2.2;
-        e.dodgeT = 0.28;
+        e.dodgeDur = 0.46;
+        e.dodgeT = e.dodgeDur;
         e.dodgeDir = Math.random() < 0.5 ? 1 : -1;
-        e.vel.x += -Math.cos(e.group.rotation.y) * 0 + 0;         // 具体位移在 steerArcher 里做
         e.dodgeJump = e.onGround;
       }
     }
@@ -6764,10 +6877,13 @@ function steerGunner(e, distF, toFocus, sideDir, wp) {
 
 function steerArcher(e, distF, toFocus, sideDir, wp) {
   const A = CFG.archer;
-  // 闪避中：朝侧面横跳，速度高，这一小段不吃瞄准
+  // 闪避中：平滑弧线侧跃（起跳爆发→空中展体→落地收速缓冲，不僵硬匀速平移）
   if (e.dodgeT > 0) {
-    if (e.dodgeJump && e.onGround) { e.vel.y = 4.6; e.onGround = false; }
-    return sideDir.clone().multiplyScalar(e.dodgeDir * e.speed * 3.2);
+    if (e.dodgeJump && e.onGround) { e.vel.y = 4.4; e.onGround = false; e.dodgeJump = false; }
+    const dur = e.dodgeDur || 0.46;
+    const prog = Math.max(0, Math.min(1, 1 - e.dodgeT / dur));
+    const curve = Math.pow(Math.sin(Math.max(0.05, Math.min(0.95, prog)) * Math.PI), 0.72);
+    return sideDir.clone().multiplyScalar(e.dodgeDir * e.speed * (1.0 + 2.6 * curve));
   }
   const atPost = archerPost.ok && Math.hypot(e.pos.x - archerPost.x, e.pos.z - archerPost.z) < 2.2 && Math.abs(e.pos.y - archerPost.y) < 0.6;
   // 离你还有段距离就先去占高处；你已经贴到跟前就不上了
@@ -7241,10 +7357,15 @@ function updateArcherFire(e, dist, dt) {
       e.draw = 0; e.releaseAnim = 1;
       e.rig.cannonMuzzle.getWorldPosition(_eyeFrom);
       _aimAt.copy(e.sees ? player.pos : alert.pos);
-      _aimAt.y += 1.0;
+      _aimAt.y += 1.02;
+      const pSp = Math.hypot(player.vel.x, player.vel.z);
       if (e.sees) _aimAt.addScaledVector(player.vel, (dist / A.arrowSpeed) * A.aimLead);
-      _aimAt.x += (Math.random() - 0.5) * 2 * A.aimError;
-      _aimAt.z += (Math.random() - 0.5) * 2 * A.aimError;
+      // 玩家站定不躲时极准（±0.14m，几乎必中）；高速跑动时散布略放宽，给变向闪避留空间
+      const err = A.aimError * (0.52 + Math.min(1, pSp / P.walkSpeed) * 0.78);
+      const ang = Math.random() * Math.PI * 2;
+      const rad = Math.sqrt(Math.random()) * err;
+      _aimAt.x += Math.cos(ang) * rad;
+      _aimAt.z += Math.sin(ang) * rad;
       fireArrow(_eyeFrom, _aimAt);
       SFX.bowShot(vol);
       e.nextAttack = now + A.fireCooldown * (0.8 + Math.random() * 0.4);
@@ -7498,10 +7619,34 @@ function animateEnemy(e, dt) {
     rig.armR.elbow.rotation.x = 0.05 + e.recoilAnim * 0.2;
   } else if (e.type === 'archer') {
     if (e.dodgeT > 0) {
-      // 闪避：身体侧倾、双腿收起来，像侧扑
-      rig.root.rotation.z = e.dodgeDir * 0.35;
-      rig.legL.knee.rotation.x = -1.4; rig.legR.knee.rotation.x = -1.1;
-      rig.legL.hip.rotation.x = 0.6; rig.legR.hip.rotation.x = 0.4;
+      // 平滑跑酷式侧跃动画：起跳屈蹬 → 空中侧倾转髋（前腿伸展迎地、后腿收折）→ 落地微蹲缓冲，无硬切定格
+      const dur = e.dodgeDur || 0.46;
+      const prog = Math.max(0, Math.min(1, 1 - e.dodgeT / dur));
+      const arc = Math.sin(prog * Math.PI);
+      const land = prog > 0.72 ? Math.sin(((prog - 0.72) / 0.28) * Math.PI) : 0;
+      const d = e.dodgeDir;                                          // +1 右跃，-1 左跃
+      const lead = d > 0 ? rig.legR : rig.legL;
+      const trail = d > 0 ? rig.legL : rig.legR;
+      rig.root.position.y -= land * 0.14;
+      rig.root.rotation.z = -d * 0.38 * arc;                         // 朝跃出方向自然内倾
+      rig.hips.rotation.y += ((-d * 0.62 * arc) - rig.hips.rotation.y) * Math.min(1, dt * 16);
+      rig.torso.rotation.x += (-(0.18 + 0.24 * arc + 0.18 * land) - rig.torso.rotation.x) * Math.min(1, dt * 16);
+      rig.torso.rotation.y = d * 0.22 * arc;                         // 上身保持朝向玩家戒备
+      // 前导腿：前半程提膝，后半程顺势前伸准备着地
+      const leadReach = prog > 0.45 ? (prog - 0.45) / 0.55 : 0;
+      lead.hip.rotation.x = 0.58 * arc - 0.18 * leadReach;
+      lead.hip.rotation.z = d * 0.22 * arc;
+      lead.knee.rotation.x = -(0.85 * arc * (1 - leadReach * 0.55) + 0.55 * land + 0.12);
+      lead.foot.rotation.x = -lead.knee.rotation.x * 0.45;
+      // 后随腿：轻盈后折收起，落地时平滑下放
+      trail.hip.rotation.x = -0.32 * arc + 0.15 * land;
+      trail.hip.rotation.z = -d * 0.12 * arc;
+      trail.knee.rotation.x = -(1.28 * arc + 0.45 * land + 0.12);
+      trail.foot.rotation.x = -trail.knee.rotation.x * 0.35;
+    } else {
+      rig.hips.rotation.y += (0 - rig.hips.rotation.y) * k;
+      rig.legL.hip.rotation.z += (0 - rig.legL.hip.rotation.z) * k;
+      rig.legR.hip.rotation.z += (0 - rig.legR.hip.rotation.z) * k;
     }
     // 弓箭手：左臂前伸持弓，右臂把弦拉到脸侧，松手后右手甩出去
     e.releaseAnim = Math.max(0, e.releaseAnim - dt * 5);
