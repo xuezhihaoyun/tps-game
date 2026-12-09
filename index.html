@@ -247,7 +247,7 @@
     <div id="reloading"></div>
     <div id="ammo">30<span class="res"> / 120</span></div>
     <div id="wname">MK-4 CARBINE</div>
-    <div id="keyhints"><span id="hintReload"><b>R</b>换弹</span><span><b>C</b>闪避</span><span><b>F</b>道具</span><span><b>V</b>卡片</span><span><b>Enter</b>补给站</span></div>
+    <div id="keyhints"><span id="hintReload"><b>R</b>换弹</span><span><b>C</b>闪避</span><span><b>F/G</b>道具</span><span><b>V/B</b>卡片</span><span><b>Enter</b>补给站</span></div>
   </div>
 
   <div id="banner"></div>
@@ -281,8 +281,8 @@
       <div><b>空格</b></div><span>跳跃</span>
       <div><b>R</b></div><span>换弹（右下角常驻提示）</span>
       <div><b>C</b></div><span>闪避翻滚，朝按着的方向滚一圈，没有无敌帧</span>
-      <div><b>F / G</b></div><span>F 自动用现在最用得上的道具（护目镜、涉水靴、穿甲弹匣、兴奋剂），G 用另一件</span>
-      <div><b>V / B</b></div><span>V 自动用能用的卡片（Boss 掉落，三选一），B 用另一张。被动卡拿着就生效</span>
+      <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
+      <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
       <div><b>Q</b></div><span>全屏</span>
       <div><b>1 – 4</b></div><span>切换已解锁的枪（滚轮也可以，新枪靠捡枪械箱解锁）</span>
       <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
@@ -390,7 +390,7 @@ const CFG = {
     lifetime: 20, healAmount: 35,
     armorShard: 15,              // 护甲片 +15 护甲
     partBonus: 0.04, partMax: 5, // 武器零件：当前武器永久 +4% 伤害，每把最多 5 个
-    canChance: 0.06,             // 工具罐：随机开出一件道具
+    canChance: 0.025,            // 工具罐：稀有，击杀小概率掉
   },
   economy: { killHunter: 15, killGunner: 25, killBoss: 200, headshot: 5, waveBase: 40, wavePer: 10 },
   armor: { baseMax: 50, perLevel: 25, absorb: 0.75 },   // 护甲先吸收 75% 伤害
@@ -422,7 +422,13 @@ const CFG = {
   },
   // 绿篱藏身：走进绿篱就隐蔽，敌人朝你最后暴露的位置搜，找一会儿没找到就走开巡逻。
   // 开枪、被打中会暴露，被敌人撞到（0.7 米内）也会发现。一次只能隐蔽 8 秒，用完要离开绿篱 2 秒才能再隐蔽
-  hedge: { revealTime: 1.2, closeSight: 0.7, loseTime: 1.0, searchRadius: 4.5, searchTime: 6, stealthTime: 8, rearmTime: 2, trailBack: 0.8 },
+  hedge: {
+    revealTime: 1.2, closeSight: 0.7, loseTime: 1.0, searchRadius: 4.5, searchTime: 6,
+    stealthTime: 5, rearmTime: 2, trailBack: 0.8,
+    // 各兵种的视野范围：你钻进绿篱那一刻，在范围内又有视线的兵会记住"人在这丛里"，会进来翻
+    sightRange: { hunter: 18, gunner: 30, archer: 30, flyer: 26, boomer: 16, flamer: 18, boss: 99 },
+    witnessTime: 6,        // 看见你钻进去的兵，会在这么长时间内进绿篱找人
+  },
   // 道具：从场上的工具罐里随机开出来，两格道具栏，F / G 使用
   items: {
     goggles: { name: '夜视护目镜', short: '护目镜', dur: 10, color: '#7bdc6a' },
@@ -1199,6 +1205,7 @@ const player = {
   lastHitTime: -99,
   alive: true,
   burnT: 0,                                   // 着火剩余时间
+  hedgeKnownT: 0,                             // 在这之前敌人知道你在绿篱里
 };
 
 const playerRig = new THREE.Group();
@@ -1593,15 +1600,15 @@ document.addEventListener('keydown', function (e) {
   keys[e.code] = true;
   if (e.code === 'KeyR') tryReload();
   if (e.code === 'KeyC') tryDodge();
-  if (e.code === 'KeyF') useItem(smartItemSlot());          // F 自动挑现在最用得上的，G 用另一件
-  if (e.code === 'KeyG') useItem(1 - smartItemSlot());
+  if (e.code === 'KeyF') useItem(0);                        // F 第 1 格、G 第 2 格
+  if (e.code === 'KeyG') useItem(1);
   if (e.code === 'Digit1') switchWeapon(0);
   if (e.code === 'Digit2') switchWeapon(1);
   if (e.code === 'Digit3') switchWeapon(2);
   if (e.code === 'Digit4') switchWeapon(3);
   if (e.code === 'Digit5') switchWeapon(4);
-  if (e.code === 'KeyV') useCard(smartCardSlot());          // V 自动挑能用的主动卡，B 用另一张
-  if (e.code === 'KeyB') useCard(1 - smartCardSlot());
+  if (e.code === 'KeyV') useCard(0);                        // V 第 1 格、B 第 2 格
+  if (e.code === 'KeyB') useCard(1);
   if (e.code === 'KeyQ') toggleFullscreen();
   if (e.code === 'KeyM') el.mute.classList.toggle('hidden', !SFX.toggleMute());
   if (e.code === 'Space') e.preventDefault();
@@ -1921,6 +1928,7 @@ function spawnEnemy(type) {
     orbitAngle: Math.random() * 6.28, orbitDir: Math.random() < 0.5 ? 1 : -1, burstLeft: 0, nextBurst: 0,   // 飞行兵
     fuse: -1, beepT: 0,                                                 // 自爆兵
     searchT: 0, searchTarget: null, searchLeft: CFG.hedge.searchTime, patrolTarget: null,   // 跟丢后的搜索和放弃
+    dodgeT: 0, dodgeCd: 0, dodgeDir: 1, dodgeJump: false, seesHedge: false, knowsHedge: false,
     sprayState: null, sprayT: 0, sprayCd: 1.5 + Math.random(), fuelHp: CFG.flamer.fuelHp, flameCone: null, fireAcc: 0,
     bossState: null, stateT: 0, slamCd: 5, summonCd: 8, chargeCd: 8, gunCd: 2, chargeDir: new THREE.Vector3(), chargeHit: false,
     dead: false,
@@ -2558,6 +2566,7 @@ function shoot() {
   }
 
   if (cards.active.ammo <= 0) slot.mag--;           // 弹匣无限卡：不耗弹
+  triggerArcherDodge();
   weapon.nextShot = now + 60 / (W.rpm * (W.gatling ? (0.25 + 0.75 * weapon.spin) : 1));   // 加特林要预热
   revealPlayer();                     // 枪声会暴露你
   if (cards.active.cloak > 0) cards.active.cloak = 0;   // 开枪取消隐身
@@ -3091,7 +3100,7 @@ function cannotText(kind) {
   if (kind === 'health') return '生命已满';
   if (kind === 'armor') return '护甲已满';
   if (kind === 'ammo') return '弹药已满';
-  if (kind === 'can') return '道具栏已满，先按 F 用掉一个';
+  if (kind === 'can') return '道具栏已满，先按 F 或 G 用掉一个';
   return '';
 }
 const PK_NOTICE = { armor: '#9fc8ff', part: '#ffd24d', health: '#7bdc6a', ammo: '#ffc14d', gun: '#ffffff', chest: '#ffd24d', can: '#7bdc6a' };
@@ -3138,7 +3147,7 @@ function usePickup(p) {
     const slot = giveItem(id);
     if (slot < 0) return null;
     SFX.pickup(false);
-    return '工具罐：' + CFG.items[id].name + (slot === smartItemSlot() ? ' · 按 F 使用' : ' · 按 G 使用');
+    return '工具罐：' + CFG.items[id].name + ' · 按 ' + (slot === 0 ? 'F' : 'G') + ' 使用';
   }
   if (p.kind === 'chest') {
     // 金币保底，再随机一样：手上的枪免费升 1 级 / 护甲 / 弹药 / 生命 / 零件
@@ -3524,50 +3533,24 @@ function randomItemId() {
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
   return 'stim';
 }
-// 现在最用得上的道具：夜里的护目镜、泥里的涉水靴、有护甲时的穿甲弹匣优先
-function smartItemSlot() {
-  const it = player.items;
-  const score = function (id) {
-    if (!id) return -1;
-    if (id === 'goggles') return modes.night ? 100 : 10;
-    if (id === 'boots') return (modes.swamp && inSwamp(player.pos.x, player.pos.z)) ? 100 : 10;
-    if (id === 'apmag') return modes.armor ? 60 : 10;
-    if (id === 'stim') return player.health < P.maxHealth * 0.6 ? 70 : 40;
-    if (id === 'suit') return (modes.heat && (inFire(player.pos.x, player.pos.z) || player.burnT > 0)) ? 100 : (modes.heat ? 40 : 10);
-    return 0;
-  };
-  let best = 0, bs = -1;
-  for (let i = 0; i < it.length; i++) { const s = score(it[i]); if (s > bs) { bs = s; best = i; } }
-  return bs < 0 ? 0 : best;
-}
-// 能用的主动卡：优先没在冷却的
-function smartCardSlot() {
-  const usable = function (id) { return !!id && CFG.cards[id].dur !== undefined; };
-  let ready = -1, any = -1;
-  for (let i = 0; i < 2; i++) {
-    if (!usable(cards.slots[i])) continue;
-    if (any < 0) any = i;
-    if (cards.cd[i] <= 0 && ready < 0) ready = i;
-  }
-  return ready >= 0 ? ready : (any >= 0 ? any : 0);
-}
+// F 用第 1 格、G 用第 2 格，自己决定用哪个
 function useItem(slot) {
   if (state !== 'playing') return;
-  const id = player.items[slot]; if (!id) return;
+  const id = player.items[slot]; if (!id) { notice('第 ' + (slot + 1) + ' 格是空的', '#9fb0c0'); return; }
   if (id === 'goggles' && !modes.night) { notice('现在用不上护目镜，夜战再开', '#9fb0c0'); return; }
   if (id === 'boots' && !modes.swamp) { notice('现在用不上涉水靴，进了泥地再开', '#9fb0c0'); return; }
   if (id === 'suit' && !modes.heat) { notice('现在用不上隔热服，起火再开', '#9fb0c0'); return; }
   player.items[slot] = null;
   fx[id] = CFG.items[id].dur;
   SFX.unlock();
-  notice('使用 ' + CFG.items[id].name, CFG.items[id].color);
+  notice('使用「' + CFG.items[id].name + '」', CFG.items[id].color);
   renderItems();
 }
 function renderItems() {
   el.items.innerHTML = '';
-  player.items.forEach(function (id) {
+  player.items.forEach(function (id, i) {
     const s = document.createElement('span');
-    s.textContent = id ? CFG.items[id].short : '空';
+    s.textContent = (i === 0 ? 'F ' : 'G ') + (id ? CFG.items[id].short : '空');
     if (id) { s.style.borderColor = CFG.items[id].color; s.style.color = CFG.items[id].color; }
     else s.className = 'empty';
     el.items.appendChild(s);
@@ -3880,7 +3863,7 @@ function startWave() {
   SFX.wave();
   checkModes();
   if (modes.heat) buildFire();                                   // 高温里火区每波换位置
-  if (waveIndex >= CFG.modes.canisterWave) spawnCanisters(waveIndex >= CFG.modes.nightWave ? 3 : 2);
+  if (waveIndex >= CFG.modes.canisterWave) spawnCanisters(waveIndex >= CFG.modes.nightWave && waveIndex % 3 === 0 ? 2 : 1);
   bossTimer = bossWave ? 2.5 : 0;            // 开波两秒半后 Boss 登场
   if (bossWave) { banner('WAVE ' + waveIndex + '  ·  Boss 来袭', '#ff6b6b'); SFX.bossRoar(); }
   // 每波补一个弹匣，主要弹药来源是击杀掉落
@@ -4198,7 +4181,21 @@ function updatePlayer(dt) {
   }
   if (inH !== player.inHedgeObj) {
     if (inH || player.inHedgeObj) SFX.rustle();
-    if (inH) { inH.shakeT = 0.5; if (!hedgeHinted) { hedgeHinted = true; notice('隐蔽中 · 敌人会去你最后暴露的位置找，开枪会暴露', '#9be8a0'); } }
+    if (inH) {
+      inH.shakeT = 0.5;
+      // 判定谁看见你钻进来：看见的会记住这丛，没看见的就丢了（朝你最后的位置找一阵就散）
+      if (hedgeWitnessed()) {
+        alert.pos.set(inH.x, 0, inH.z);
+        alert.t = 0;
+        player.hedgeKnownT = now + CFG.hedge.witnessTime;
+        if (!hedgeHinted) { hedgeHinted = true; notice('有人看见你钻进来，会进绿篱找你 · 5 秒内转移或开枪自保', '#ffb020'); }
+      } else {
+        alert.pos.copy(trailPos(CFG.hedge.trailBack));
+        alert.t = CFG.hedge.loseTime;
+        player.hedgeKnownT = 0;
+        if (!hedgeHinted) { hedgeHinted = true; notice('没人看见 · 隐蔽 5 秒，开枪会暴露', '#9be8a0'); }
+      }
+    }
     else if (player.inHedgeObj) player.inHedgeObj.shakeT = 0.5;
     player.inHedgeObj = inH;
   }
@@ -4213,10 +4210,15 @@ function updatePlayer(dt) {
   let hiddenNow = isPlayerHidden();
   if (hiddenNow) {
     player.stealthLeft -= dt;
-    if (player.stealthLeft <= 0) { player.stealthLeft = 0; player.stealthArmed = false; hiddenNow = false; }
+    if (player.stealthLeft <= 0) {
+      player.stealthLeft = 0; player.stealthArmed = false; hiddenNow = false;
+      player.revealUntil = now + 0.5;                    // 藏太久会被发现
+      alert.pos.copy(player.pos); alert.t = 0;
+      notice('藏太久，被发现了', '#ff8a3d');
+    }
   }
   // 刚隐蔽成功：敌人手里的"最后暴露位置"退回到进草丛之前，别让它们正好围着你脚下这丛
-  if (hiddenNow && !player.wasHidden) { alert.pos.copy(trailPos(CFG.hedge.trailBack)); alert.t = CFG.hedge.loseTime; }
+  if (hiddenNow && !player.wasHidden) { /* 进入时已经按有没有目击者处理过了 */ }
   player.wasHidden = hiddenNow;
   if (hiddenNow !== player.ghost) {
     player.ghost = hiddenNow;
@@ -4425,6 +4427,24 @@ function updateCamera(dt) {
 const alert = { pos: new THREE.Vector3(0, 0, 31), t: 99 };
 function reportAlert() { alert.pos.copy(player.pos); alert.t = 0; }
 function focusPos() { return (alert.t < CFG.hedge.loseTime && !isPlayerHidden()) ? player.pos : alert.pos; }
+// 你钻进绿篱的那一刻，谁看见了：在它视野范围内 + 有视线。看见的兵会进来翻，没看见的就被甩掉
+function hedgeWitnessed() {
+  const H = CFG.hedge;
+  let seen = false;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    const range = e.type === 'boss' ? 99 : (H.sightRange[e.type] || 18);
+    if (d > range) { e.seesHedge = false; continue; }
+    _eyeFrom.set(e.pos.x, e.pos.y + 1.55, e.pos.z);
+    _aimAt.set(player.pos.x, player.pos.y + 1.0, player.pos.z);
+    const los = e.type === 'flyer' ? true : hasLineOfSight(_eyeFrom, _aimAt);
+    e.seesHedge = los;
+    if (los) seen = true;
+  }
+  return seen;
+}
 function isPlayerHidden() {
   if (cards.active.cloak > 0) return true;          // 隐身卡
   return !!player.inHedge && now >= player.revealUntil && player.stealthArmed && player.stealthLeft > 0;
@@ -4450,6 +4470,33 @@ function updateStealthHud(inH, hidden) {
 function revealPlayer(sec) {
   player.revealUntil = Math.max(player.revealUntil || 0, now + (sec || CFG.hedge.revealTime));
   reportAlert();
+}
+
+// 弓箭手的闪避：你开枪的瞬间，看得见你、距离 5 到 32 米的弓箭手会朝一侧快速跳开，
+// 冷却 2.2 秒，所以点射时得预判它的位置，或者用霰弹枪近身
+const archerDodge = { pending: 0 };
+function triggerArcherDodge() { archerDodge.pending = 0.06; }
+function updateArcherDodge(dt) {
+  if (archerDodge.pending > 0) {
+    archerDodge.pending -= dt;
+    if (archerDodge.pending <= 0) {
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.type !== 'archer' || e.dead) continue;
+        if (now < (e.dodgeCd || 0)) continue;
+        if (e.draw > 0 && Math.random() < 0.5) continue;          // 拉弓时偶尔来不及躲
+        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+        if (d < 5 || d > 32 || !e.sees) continue;
+        e.dodgeCd = now + 2.2;
+        e.dodgeT = 0.28;
+        e.dodgeDir = Math.random() < 0.5 ? 1 : -1;
+        e.vel.x += -Math.cos(e.group.rotation.y) * 0 + 0;         // 具体位移在 steerArcher 里做
+        e.dodgeJump = e.onGround;
+      }
+    }
+  }
+  // 计时
+  for (let i = 0; i < enemies.length; i++) if (enemies[i].dodgeT > 0) enemies[i].dodgeT = Math.max(0, enemies[i].dodgeT - dt);
 }
 
 // 弓箭手爱占的高处：两座二层平台顶和中央高台。两秒选一次，挑离你最远但 32 米内的那个
@@ -4540,6 +4587,13 @@ function steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp) {
   const direct = e.sees && ((distF < 4 && sameLevel) || (distF < 16 && e.losOK && sameLevel));
   if (e.type === 'boomer' && e.fuse >= 0) return new THREE.Vector3();        // 点了引信就站定
   if (e.sees) { e.searchLeft = H.searchTime; e.patrolTarget = null; }
+  // 知道你在绿篱里：直接走进那丛翻人，别在周围绕
+  if (e.knowsHedge && player.inHedgeObj) {
+    const b = player.inHedgeObj;
+    const d = new THREE.Vector3(b.x - e.pos.x, 0, b.z - e.pos.z);
+    const l = d.length();
+    return l > 0.2 ? d.multiplyScalar(e.speed / l) : new THREE.Vector3();
+  }
   if (!e.sees && alert.t >= H.loseTime) {
     // 跟丢了：先回到最后暴露点附近找，找一会儿没找到就走开巡逻，不会一直围着草丛转
     if (e.searchLeft > 0) {
@@ -4571,7 +4625,7 @@ function steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp) {
     if (d.lengthSq() > 1) d.normalize().multiplyScalar(e.speed * 0.45); else d.set(0, 0, 0);
     return d;
   }
-  if (direct && distF < E.attackRange * 0.72 && e.type === 'hunter') {
+  if (distF < E.attackRange * 0.72 && e.type === 'hunter') {
     // 进了攻击距离就不再往里挤，贴着横移找机会，别把玩家推着走
     return sideDir.clone().multiplyScalar(e.sidestep * e.speed * 0.45);
   }
@@ -4601,6 +4655,11 @@ function steerGunner(e, distF, toFocus, sideDir, wp) {
 
 function steerArcher(e, distF, toFocus, sideDir, wp) {
   const A = CFG.archer;
+  // 闪避中：朝侧面横跳，速度高，这一小段不吃瞄准
+  if (e.dodgeT > 0) {
+    if (e.dodgeJump && e.onGround) { e.vel.y = 4.6; e.onGround = false; }
+    return sideDir.clone().multiplyScalar(e.dodgeDir * e.speed * 3.2);
+  }
   const atPost = archerPost.ok && Math.hypot(e.pos.x - archerPost.x, e.pos.z - archerPost.z) < 2.2 && Math.abs(e.pos.y - archerPost.y) < 0.6;
   // 离你还有段距离就先去占高处；你已经贴到跟前就不上了
   if (archerPost.ok && !atPost && distF > 8 && e.draw <= 0) {
@@ -4788,10 +4847,10 @@ function renderCards() {
   el.cardsHud.innerHTML = '';
   cards.slots.forEach(function (id, i) {
     const s = document.createElement('span');
-    if (!id) { s.textContent = '空'; s.className = 'empty'; }
+    if (!id) { s.textContent = (i === 0 ? 'V ' : 'B ') + '空'; s.className = 'empty'; }
     else {
       const c = CFG.cards[id], isActive = c.dur !== undefined;
-      s.textContent = (isActive ? '▸ ' : '') + c.name + (isActive && cards.cd[i] > 0 ? ' ' + Math.ceil(cards.cd[i]) + 's' : '');
+      s.textContent = (i === 0 ? 'V ' : 'B ') + (isActive ? '▸' : '') + c.name + (isActive && cards.cd[i] > 0 ? ' ' + Math.ceil(cards.cd[i]) + 's' : '');
       s.style.borderColor = isActive ? '#c9a6ff' : '#ffd24d';
       s.style.color = isActive ? '#c9a6ff' : '#ffd24d';
       if (isActive && cards.cd[i] > 0) s.className = 'cooling';
@@ -4799,11 +4858,17 @@ function renderCards() {
     el.cardsHud.appendChild(s);
   });
 }
+// V 用第 1 格、B 用第 2 格；选中的那格是被动卡就顺手用另一格的主动卡
 function useCard(slot) {
   if (state !== 'playing') return;
-  const id = cards.slots[slot]; if (!id) return;
+  let id = cards.slots[slot];
+  if (!id) { notice('第 ' + (slot + 1) + ' 格是空的', '#9fb0c0'); return; }
+  if (CFG.cards[id].dur === undefined) {
+    const other = cards.slots[1 - slot];
+    if (other && CFG.cards[other].dur !== undefined) { slot = 1 - slot; id = other; }
+    else { notice(CFG.cards[id].name + '是被动卡，拿着就生效', '#9fb0c0'); return; }
+  }
   const c = CFG.cards[id];
-  if (c.dur === undefined) { notice(c.name + '是被动卡，拿着就生效', '#9fb0c0'); return; }
   if (cards.cd[slot] > 0) { notice(c.name + '冷却中 ' + Math.ceil(cards.cd[slot]) + ' 秒', '#9fb0c0'); return; }
   cards.active[id] = c.dur;
   cards.cd[slot] = c.cd;
@@ -4900,6 +4965,18 @@ function updateEnemies(dt) {
     // 看不看得见你：没隐蔽、或被撞到（0.7 米内）、或飞行兵从上面看见了
     e.sees = e.type === 'boss' || !hidden || dist < H.closeSight || (flyer && e.losOK);   // Boss 传感器好，隐蔽也躲不过
     if (e.sees) anySees = true;
+
+    // 知道你在绿篱里的兵：直接朝绿篱里走，走到跟前就翻出你
+    e.knowsHedge = player.hedgeKnownT > now && e.seesHedge;
+    if (e.knowsHedge && player.inHedgeObj) {
+      const bush = player.inHedgeObj;
+      const inBush = Math.abs(e.pos.x - bush.x) < bush.hx + 0.3 && Math.abs(e.pos.z - bush.z) < bush.hz + 0.3;
+      if (inBush && !flyer) {
+        player.revealUntil = now + CFG.hedge.revealTime;      // 被翻出来了
+        player.hedgeKnownT = 0;
+        notice('被发现了！', '#ff6b6b');
+      }
+    }
 
     // 敌人以为你在的地方：刚跟丢时还是你现在的位置，之后是最后暴露的位置
     const toFocus = _tmpV.copy(focusPos()).sub(e.pos);
@@ -5002,11 +5079,15 @@ function updateEnemies(dt) {
     e.group.position.copy(e.pos);
     // 转向有惯性：每秒最多转约 150°，绕到背后就有窗口打到油罐
     if (e.faceYaw === undefined) e.faceYaw = e.group.rotation.y;
-    if (!flyer) {
-      const face = e.sees ? toPlayer : toFocus;
-      const want = Math.atan2(-face.x, -face.z);
+    {
+      // 悬停、开火时面对玩家；飞得正快时朝着飞行方向（像真在飞），转向有惯性
+      let want;
+      const flying = Math.hypot(e.vel.x, e.vel.z) > 1.4;
+      if (flyer && flying && !e.hovering && e.burstLeft <= 0) want = Math.atan2(-e.vel.x, -e.vel.z);
+      else { const face = e.sees ? toPlayer : toFocus; want = Math.atan2(-face.x, -face.z); }
       let dy = Math.atan2(Math.sin(want - e.faceYaw), Math.cos(want - e.faceYaw));
-      e.faceYaw += Math.max(-dt * 2.6, Math.min(dt * 2.6, dy));
+      const rate = flyer ? 4.2 : 2.6;
+      e.faceYaw += Math.max(-dt * rate, Math.min(dt * rate, dy));
       e.group.rotation.y = e.faceYaw;
     }
     animateEnemy(e, dt);
@@ -5217,6 +5298,12 @@ function animateEnemy(e, dt) {
     rig.armR.shoulder.rotation.z = 0.04;
     rig.armR.elbow.rotation.x = 0.05 + e.recoilAnim * 0.2;
   } else if (e.type === 'archer') {
+    if (e.dodgeT > 0) {
+      // 闪避：身体侧倾、双腿收起来，像侧扑
+      rig.root.rotation.z = e.dodgeDir * 0.35;
+      rig.legL.knee.rotation.x = -1.4; rig.legR.knee.rotation.x = -1.1;
+      rig.legL.hip.rotation.x = 0.6; rig.legR.hip.rotation.x = 0.4;
+    }
     // 弓箭手：左臂前伸持弓，右臂把弦拉到脸侧，松手后右手甩出去
     e.releaseAnim = Math.max(0, e.releaseAnim - dt * 5);
     const draw = e.draw;
@@ -5428,6 +5515,7 @@ function stepGame(dt) {
   updateFire(dt);
     if (streak.n > 0 && now - streak.t > 8) { streak.n = 0; updateStreakHud(); }   // 8 秒不杀，连杀断
   }
+  updateArcherDodge(dt);
   updateLighting(dt);
   // 卡片：主动效果计时、冷却
   for (const id in cards.active) if (cards.active[id] > 0) cards.active[id] = Math.max(0, cards.active[id] - dt);
@@ -5712,7 +5800,7 @@ window.__arena = {
   enemyArmor: enemyArmor, playerPen: playerPen, inSwamp: inSwamp, inFire: inFire, checkModes: checkModes, buildFire: buildFire, fireZones: fireZones,
   _sub: { updatePlayer: updatePlayer, updateEnemies: updateEnemies, updateWaves: updateWaves, updateProjectiles: updateProjectiles, updateBarrels: updateBarrels, updateBooms: updateBooms, updatePet: updatePet, updateCorpses: updateCorpses, updateEffects: updateEffects, updateLighting: updateLighting, updateFire: updateFire, updateShockwaves: updateShockwaves },
   startWave: startWave, damagePlayer: damagePlayer, reset: reset, swampZones: swampZones,
-  cards: cards, useCard: useCard, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
+  cards: cards, useCard: useCard, smartItemSlot: null, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
   get lightK() { return lightK; },
   playerMats: playerMats,
   get hidden() { return isPlayerHidden(); },
