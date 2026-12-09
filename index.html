@@ -674,6 +674,208 @@ function rbox(w, h, d, m, x, y, z) {
   return mesh;
 }
 
+// 有机放样几何体：沿任意 3D 截面环序列生成平滑闭合网格，支持腹背非对称、横纹肌褶、鳞片微起伏
+function organicLoftGeo(rings, segs, opts) {
+  opts = opts || {};
+  const n = rings.length;
+  const s = segs || 16;
+  const refVec = opts.refUp ? new THREE.Vector3(opts.refUp[0], opts.refUp[1], opts.refUp[2]) : new THREE.Vector3(0, 1, 0);
+  const ribAmp = opts.ribAmp || 0, ribFreq = opts.ribFreq || 12;
+  const bumpAmp = opts.bumpAmp || 0, bumpSeed = opts.bumpSeed || 0;
+  const capStart = opts.capStart !== false, capEnd = opts.capEnd !== false;
+
+  // 在首尾自动插入 1 个收口圆顶环，避免平切面
+  const all = [];
+  const p0 = rings[0], p1 = rings[1];
+  if (capStart) {
+    const dx = p0.x - p1.x, dy = p0.y - p1.y, dz = p0.z - p1.z;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const capLen = (opts.capStartLen !== undefined ? opts.capStartLen : Math.min(p0.rx, p0.ry) * 0.45);
+    all.push({
+      x: p0.x + dx / dl * capLen, y: p0.y + dy / dl * capLen, z: p0.z + dz / dl * capLen,
+      rx: Math.max(0.01, p0.rx * 0.28), ry: Math.max(0.01, p0.ry * 0.28),
+      belly: p0.belly || 0, ridge: p0.ridge || 0, t: -0.02,
+    });
+  }
+  for (let i = 0; i < n; i++) {
+    const r = rings[i];
+    all.push({
+      x: r.x, y: r.y, z: r.z, rx: r.rx, ry: r.ry,
+      belly: r.belly || 0, ridge: r.ridge || 0,
+      tx: r.tx, ty: r.ty, tz: r.tz,
+      t: n > 1 ? i / (n - 1) : 0,
+    });
+  }
+  const pn = rings[n - 1], pn1 = rings[n - 2];
+  if (capEnd) {
+    const dx = pn.x - pn1.x, dy = pn.y - pn1.y, dz = pn.z - pn1.z;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const capLen = (opts.capEndLen !== undefined ? opts.capEndLen : Math.min(pn.rx, pn.ry) * 0.45);
+    all.push({
+      x: pn.x + dx / dl * capLen, y: pn.y + dy / dl * capLen, z: pn.z + dz / dl * capLen,
+      rx: Math.max(0.01, pn.rx * 0.28), ry: Math.max(0.01, pn.ry * 0.28),
+      belly: pn.belly || 0, ridge: pn.ridge || 0, t: 1.02,
+    });
+  }
+
+  const m = all.length;
+  const positions = [], uvs = [], indices = [];
+  const T = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), prevR = new THREE.Vector3(1, 0, 0);
+
+  for (let i = 0; i < m; i++) {
+    const cur = all[i];
+    if (cur.tx !== undefined) {
+      T.set(cur.tx, cur.ty, cur.tz).normalize();
+    } else {
+      const a = all[Math.max(0, i - 1)], b = all[Math.min(m - 1, i + 1)];
+      T.set(b.x - a.x, b.y - a.y, b.z - a.z);
+      if (T.lengthSq() < 1e-10) T.set(0, 0, -1);
+      else T.normalize();
+    }
+    R.crossVectors(T, refVec);
+    if (R.lengthSq() < 1e-6) R.copy(prevR);
+    else R.normalize();
+    // 保证 X 方向符号不翻转（对称轴一致）
+    if (i > 0 && R.dot(prevR) < 0) R.negate();
+    prevR.copy(R);
+    U.crossVectors(R, T).normalize();
+
+    const t = cur.t;
+    const rib = ribAmp ? (1 + ribAmp * Math.sin(t * ribFreq * Math.PI * 2)) : 1;
+    for (let j = 0; j <= s; j++) {
+      const u = j / s;
+      const ang = u * Math.PI * 2;
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      let px = ca * cur.rx * rib;
+      let py = sa * cur.ry * rib;
+      if (cur.belly && sa < 0) {
+        py *= 1 - cur.belly * 0.20 * (-sa);
+        px *= 1 + cur.belly * 0.14 * (-sa);
+      }
+      if (cur.ridge && sa > 0) {
+        py += cur.ridge * Math.pow(sa, 3);
+      }
+      if (bumpAmp && i > 0 && i < m - 1) {
+        const b1 = Math.sin(ang * 7 + t * 26 + bumpSeed) * Math.cos(ang * 4 - t * 17 + bumpSeed * 1.7);
+        const b2 = Math.sin(ang * 13 - t * 39 + bumpSeed * 2.3);
+        const disp = 1 + bumpAmp * (0.62 * b1 + 0.38 * b2);
+        px *= disp;
+        py *= disp;
+      }
+      const vx = cur.x + R.x * px + U.x * py;
+      const vy = cur.y + R.y * px + U.y * py;
+      const vz = cur.z + R.z * px + U.z * py;
+      positions.push(vx, vy, vz);
+      uvs.push(u * (opts.uvU || 2), t * (opts.uvV || 2));
+    }
+  }
+
+  const stride = s + 1;
+  for (let i = 0; i < m - 1; i++) {
+    for (let j = 0; j < s; j++) {
+      const v00 = i * stride + j;
+      const v10 = (i + 1) * stride + j;
+      const v11 = (i + 1) * stride + j + 1;
+      const v01 = i * stride + j + 1;
+      indices.push(v00, v10, v11, v00, v11, v01);
+    }
+  }
+
+  // 闭合两端顶心
+  if (capStart) {
+    const cIdx = positions.length / 3;
+    const c0 = all[0];
+    positions.push(c0.x, c0.y, c0.z); uvs.push(0.5, 0);
+    for (let j = 0; j < s; j++) indices.push(cIdx, j + 1, j);
+  }
+  if (capEnd) {
+    const cIdx = positions.length / 3;
+    const cn = all[m - 1];
+    const base = (m - 1) * stride;
+    positions.push(cn.x, cn.y, cn.z); uvs.push(0.5, 1);
+    for (let j = 0; j < s; j++) indices.push(cIdx, base + j, base + j + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  return geo;
+}
+
+// 哥斯拉珊瑚/枫叶状背鳍几何体（Extrude + 随高度收薄 + 纵向骨棱）
+// 局部坐标：+Y 向上，-Z 朝头，+Z 朝尾，X 为厚度
+function makeDorsalFinGeo(style) {
+  const sh = new THREE.Shape();
+  if (style === 'crown') {
+    // 传奇哥斯拉宽阔枫叶/珊瑚巨型背板（宽底、多级粗壮锯齿瓣、后掠主峰）
+    sh.moveTo(-0.62, 0.0);
+    sh.lineTo(-0.68, 0.20); sh.lineTo(-0.48, 0.24);
+    sh.lineTo(-0.56, 0.48); sh.lineTo(-0.34, 0.46);
+    sh.lineTo(-0.36, 0.78); sh.lineTo(-0.14, 0.68);
+    sh.lineTo( 0.02, 1.04); sh.lineTo( 0.16, 0.74);
+    sh.lineTo( 0.38, 0.88); sh.lineTo( 0.36, 0.56);
+    sh.lineTo( 0.62, 0.54); sh.lineTo( 0.52, 0.28);
+    sh.lineTo( 0.68, 0.18); sh.lineTo( 0.52, 0.0);
+    sh.closePath();
+  } else if (style === 'flank') {
+    // 两侧副排珊瑚锯齿板（宽基座、三叉锯齿、锐利后掠）
+    sh.moveTo(-0.46, 0.0);
+    sh.lineTo(-0.50, 0.26); sh.lineTo(-0.30, 0.28);
+    sh.lineTo(-0.26, 0.66); sh.lineTo(-0.06, 0.56);
+    sh.lineTo( 0.14, 0.98); sh.lineTo( 0.26, 0.60);
+    sh.lineTo( 0.48, 0.46); sh.lineTo( 0.38, 0.0);
+    sh.closePath();
+  } else {
+    // 颈部与尾部过渡骨棘（后掠枫叶小棘）
+    sh.moveTo(-0.38, 0.0);
+    sh.lineTo(-0.32, 0.34); sh.lineTo(-0.14, 0.32);
+    sh.lineTo( 0.12, 0.92); sh.lineTo( 0.26, 0.50);
+    sh.lineTo( 0.46, 0.32); sh.lineTo( 0.34, 0.0);
+    sh.closePath();
+  }
+  const depth = style === 'crown' ? 0.20 : 0.13;
+  const geo = new THREE.ExtrudeGeometry(sh, {
+    depth: depth,
+    bevelEnabled: true,
+    bevelThickness: style === 'crown' ? 0.065 : 0.042,
+    bevelSize: style === 'crown' ? 0.040 : 0.028,
+    bevelSegments: 2,
+    curveSegments: 1,
+  });
+  geo.translate(0, 0, -depth / 2);
+  // 绕 Y 旋转 -90°：原 Shape 的 +X 变为 +Z（向尾后掠），-X 变为 -Z（朝头），原 Z 厚度变为 X
+  geo.rotateY(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const h01 = Math.max(0, Math.min(1, y));
+    // 根部厚实、尖端收薄成骨刃，并加垂直骨脊沟槽
+    const taper = 1.28 - 0.86 * Math.pow(h01, 0.85);
+    const rib = 1 + 0.26 * Math.sin(z * 14 + y * 4.5);
+    x = x * taper * rib;
+    // 轻微向后弯曲增强生物动态
+    z += h01 * h01 * 0.18;
+    pos.setXYZ(i, x, y, z);
+  }
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  return geo;
+}
+
+// 弯曲利爪/尖牙几何体（沿 -Z 前伸并向下微弯）
+function makeCurvedClawGeo(radius, len, curveDown) {
+  const rings = [
+    { x: 0, y: 0, z: 0, rx: radius, ry: radius * 1.05 },
+    { x: 0, y: -curveDown * 0.18, z: -len * 0.35, rx: radius * 0.78, ry: radius * 0.82 },
+    { x: 0, y: -curveDown * 0.52, z: -len * 0.72, rx: radius * 0.44, ry: radius * 0.46 },
+    { x: 0, y: -curveDown, z: -len, rx: radius * 0.08, ry: radius * 0.08 },
+  ];
+  return organicLoftGeo(rings, 8, { capStart: false, capEnd: true, capEndLen: len * 0.08 });
+}
+
 function makeFlash(r, len) {
   const f = new THREE.Mesh(
     new THREE.ConeGeometry(r, len, 6),
@@ -758,6 +960,125 @@ const CRATE_TEX = canvasTex(128, 128, function (g, w, h) {
   g.beginPath(); g.moveTo(10, 10); g.lineTo(w - 10, h - 10); g.moveTo(w - 10, 10); g.lineTo(10, h - 10); g.stroke();
   g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(0, 0, w, 4);
 });
+
+// 哥斯拉深炭灰鳞甲与横纹树皮状肌褶贴图 + 凹凸贴图（纯程序化绘制）
+function buildDinoTextures() {
+  const S = 512;
+  const colC = document.createElement('canvas'); colC.width = colC.height = S;
+  const bmpC = document.createElement('canvas'); bmpC.width = bmpC.height = S;
+  const cg = colC.getContext('2d'), bg = bmpC.getContext('2d');
+
+  // 火山石炭灰底色（中高对比度干扫质感，在游戏光照下肌肉与鳞甲层次分明不发死黑）
+  cg.fillStyle = '#383c42'; cg.fillRect(0, 0, S, S);
+  bg.fillStyle = '#303030'; bg.fillRect(0, 0, S, S);
+
+  // 确定性伪随机，保证每次加载质感一致
+  let seed = 4219;
+  const rnd = function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+  // 1) 横向粗壮肌褶与鳄甲条纹（参考图大腿、腹部、颈侧的树皮状横棱）
+  for (let row = 0; row < 26; row++) {
+    const y = (row / 26) * S;
+    const h = 12 + rnd() * 7;
+    cg.fillStyle = 'rgba(14,16,19,0.72)';
+    cg.fillRect(0, y, S, 4);
+    bg.fillStyle = 'rgba(8,8,8,0.92)';
+    bg.fillRect(0, y, S, 4.5);
+    const gr = cg.createLinearGradient(0, y + 3.5, 0, y + h);
+    gr.addColorStop(0, 'rgba(146,142,134,0.52)');
+    gr.addColorStop(0.42, 'rgba(92,96,102,0.34)');
+    gr.addColorStop(1, 'rgba(20,22,26,0.54)');
+    cg.fillStyle = gr;
+    cg.fillRect(0, y + 3.5, S, h);
+
+    const bgr = bg.createLinearGradient(0, y + 3.5, 0, y + h);
+    bgr.addColorStop(0, 'rgba(245,245,245,0.75)');
+    bgr.addColorStop(0.55, 'rgba(155,155,155,0.48)');
+    bgr.addColorStop(1, 'rgba(25,25,25,0.70)');
+    bg.fillStyle = bgr;
+    bg.fillRect(0, y + 3.5, S, h);
+  }
+
+  // 2) 不规则爬行类骨鳞颗粒（深缝对比 + 鳞脊石炭暖灰干扫高光）
+  for (let i = 0; i < 1800; i++) {
+    const x = rnd() * S, y = rnd() * S;
+    const rw = 5 + rnd() * 14, rh = 3.5 + rnd() * 8;
+    const tone = Math.floor(76 + rnd() * 52);
+    const warm = Math.floor(rnd() * 10);
+    cg.fillStyle = 'rgba(12,13,16,0.74)';
+    cg.beginPath(); cg.ellipse(x, y + 1.8, rw * 0.60, rh * 0.64, (rnd() - 0.5) * 0.35, 0, Math.PI * 2); cg.fill();
+    cg.fillStyle = 'rgb(' + (tone + warm) + ',' + (tone + 4) + ',' + (tone + 6) + ')';
+    cg.beginPath(); cg.ellipse(x, y, rw * 0.48, rh * 0.48, (rnd() - 0.5) * 0.35, 0, Math.PI * 2); cg.fill();
+    if (rnd() > 0.38) {
+      cg.fillStyle = 'rgba(198,192,182,0.28)';
+      cg.beginPath(); cg.ellipse(x - rw * 0.1, y - rh * 0.15, rw * 0.26, rh * 0.22, 0, 0, Math.PI * 2); cg.fill();
+    }
+    bg.fillStyle = 'rgb(16,16,16)';
+    bg.beginPath(); bg.ellipse(x, y + 1.8, rw * 0.60, rh * 0.64, 0, 0, Math.PI * 2); bg.fill();
+    const bv = Math.floor(165 + rnd() * 88);
+    bg.fillStyle = 'rgb(' + bv + ',' + bv + ',' + bv + ')';
+    bg.beginPath(); bg.ellipse(x, y, rw * 0.46, rh * 0.46, 0, 0, Math.PI * 2); bg.fill();
+  }
+  speckle(cg, S, S, 4200, 0.10);
+
+  // 3) 背鳍珊瑚骨板纹理：深炭基部 + 向上放射的银灰/骨白风化纵棱（参考图高辨识背鳍边缘）
+  const finC = document.createElement('canvas'); finC.width = finC.height = 256;
+  const fg = finC.getContext('2d');
+  const fgr = fg.createLinearGradient(0, 256, 0, 0);
+  fgr.addColorStop(0, '#2a2d33');
+  fgr.addColorStop(0.42, '#4c5159');
+  fgr.addColorStop(0.76, '#848992');
+  fgr.addColorStop(1, '#b6bcc4');
+  fg.fillStyle = fgr; fg.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 160; k++) {
+    const x0 = rnd() * 256;
+    fg.strokeStyle = rnd() > 0.45 ? 'rgba(18,20,24,0.52)' : 'rgba(218,222,228,0.34)';
+    fg.lineWidth = 1 + rnd() * 2.8;
+    fg.beginPath();
+    fg.moveTo(x0, 256);
+    fg.quadraticCurveTo(x0 + (rnd() - 0.5) * 28, 128, x0 + (rnd() - 0.5) * 44, 0);
+    fg.stroke();
+  }
+  speckle(fg, 256, 256, 1800, 0.12);
+
+  const mkTex = function (canvas, srgb) {
+    const t = new THREE.CanvasTexture(canvas);
+    if (srgb && 'colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    return t;
+  };
+  return {
+    skin: mkTex(colC, true),
+    bump: mkTex(bmpC, false),
+    fin:  mkTex(finC, true),
+    finBump: mkTex(finC, false),
+  };
+}
+const DINO_TEX = buildDinoTextures();
+
+// 战术织物与防弹甲微纹理凹凸贴图（消除塑料平滑感，角色衣物和护甲更有实物质感）
+const TACTICAL_BUMP = (function () {
+  const S = 128;
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 4) {
+    for (let x = 0; x < S; x += 4) {
+      const hi = ((x + y) % 8 === 0);
+      g.fillStyle = hi ? 'rgba(210,210,210,0.45)' : 'rgba(55,55,55,0.35)';
+      g.fillRect(x, y, 2, 2);
+    }
+  }
+  g.strokeStyle = 'rgba(30,30,30,0.35)'; g.lineWidth = 1;
+  for (let i = 0; i < S; i += 16) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  return t;
+})();
 
 // ─────────────────────────────────────────────────────────────
 // 天空穹顶：竖向渐变 + 太阳方向的暖色光晕，始终跟着相机
@@ -1284,28 +1605,233 @@ const playerRig = new THREE.Group();
 scene.add(playerRig);
 
 // ─────────────────────────────────────────────────────────────
-// 卡通人体：头略大、四肢用胶囊、躯干用圆角块，脸朝 -Z。
+// 精雕风格化战术人体：摒弃方块拼接，采用解剖学流线放样躯干/四肢、
+// 削肩防弹插板背心、立体战靴与战术手套、下颌收窄的风格化头型与 Ops-Core 盔镜。
 // 关节层级（root/hips/torso/neck/head，腿 hip→knee→foot，臂 shoulder→elbow→hand）
-// 和旋转约定与动画代码对齐，玩家和敌兵共用，只换材质和配件
+// 和旋转约定与动画代码 100% 对齐，玩家和敌兵共用，几何体全部共享缓存。
 // ─────────────────────────────────────────────────────────────
-const HUMAN_GEO = {
-  thigh: new THREE.CapsuleGeometry(0.088, 0.26, 4, 12),
-  shin:  new THREE.CapsuleGeometry(0.074, 0.26, 4, 12),
-  upper: new THREE.CapsuleGeometry(0.068, 0.18, 4, 12),
-  lower: new THREE.CapsuleGeometry(0.058, 0.18, 4, 12),
-  joint: new THREE.SphereGeometry(0.084, 14, 10),
-  hand:  new THREE.SphereGeometry(0.054, 14, 10),
-  neck:  new THREE.CylinderGeometry(0.058, 0.066, 0.13, 14),
-  head:  new THREE.SphereGeometry(0.155, 28, 20),
-  ear:   new THREE.SphereGeometry(0.032, 12, 8),
-  eye:   new THREE.SphereGeometry(0.029, 14, 10),
-  pupil: new THREE.SphereGeometry(0.017, 12, 8),
-  nose:  new THREE.SphereGeometry(0.023, 12, 8),
-  hair:  new THREE.SphereGeometry(0.167, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
-  helmet: new THREE.SphereGeometry(0.182, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
-  cup:   new THREE.CylinderGeometry(0.052, 0.052, 0.045, 16),
-};
-Object.keys(HUMAN_GEO).forEach(function (k) { HUMAN_GEO[k].userData.shared = true; });
+const HUMAN_GEO = (function () {
+  const g = {};
+
+  // 1) 流线骨盆与倒三角肌肉躯干（沿 +Y 放样，胸前微挺、腰部收紧、肩背宽厚）
+  g.pelvis = organicLoftGeo([
+    { x: 0, y: -0.09, z:  0.00, rx: 0.148, ry: 0.102 },
+    { x: 0, y:  0.00, z:  0.00, rx: 0.166, ry: 0.114 },
+    { x: 0, y:  0.08, z:  0.00, rx: 0.152, ry: 0.104 },
+  ], 18, { refUp: [0, 0, -1], uvU: 2, uvV: 1 });
+
+  g.torso = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.00, rx: 0.144, ry: 0.100 },
+    { x: 0, y:  0.14, z: -0.002, rx: 0.158, ry: 0.108 },
+    { x: 0, y:  0.28, z: -0.004, rx: 0.184, ry: 0.118 },
+    { x: 0, y:  0.42, z: -0.002, rx: 0.208, ry: 0.122 },
+    { x: 0, y:  0.52, z:  0.002, rx: 0.156, ry: 0.098 },
+    { x: 0, y:  0.57, z:  0.004, rx: 0.074, ry: 0.072 },
+  ], 20, { refUp: [0, 0, -1], uvU: 2.5, uvV: 2.5 });
+
+  // 战术立领（平滑环形领口）
+  g.collar = new THREE.CylinderGeometry(0.086, 0.100, 0.058, 16, 1, false);
+  // 弧形腰带环
+  g.beltRing = new THREE.TorusGeometry(0.146, 0.022, 10, 24);
+  g.beltRing.rotateX(Math.PI / 2);
+  g.beltRing.scale(1.14, 1.0, 0.80);
+
+  // 削肩防弹背心插板（SAPI 六边形切角轮廓 + 贴合胸背的微弧面，完全包覆不穿模）
+  const vestSh = new THREE.Shape();
+  vestSh.moveTo(-0.148, -0.145);
+  vestSh.lineTo( 0.148, -0.145);
+  vestSh.lineTo( 0.162,  0.042);
+  vestSh.lineTo( 0.102,  0.160);
+  vestSh.lineTo( 0.052,  0.138);
+  vestSh.lineTo(-0.052,  0.138);
+  vestSh.lineTo(-0.102,  0.160);
+  vestSh.lineTo(-0.162,  0.042);
+  vestSh.closePath();
+  g.vestPlate = new THREE.ExtrudeGeometry(vestSh, {
+    depth: 0.032, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.010, bevelSegments: 2,
+  });
+  g.vestPlate.translate(0, 0, -0.016);
+  (function () {
+    const p = g.vestPlate.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i);
+      p.setZ(i, z + x * x * 1.45);
+    }
+    g.vestPlate.computeVertexNormals();
+  })();
+
+  // 弧形背心肩带（绕肩弓弯，连接前后插板）
+  const strapCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.44, -0.115),
+    new THREE.Vector3(0, 0.545, -0.045),
+    new THREE.Vector3(0, 0.545,  0.055),
+    new THREE.Vector3(0, 0.44,  0.115),
+  ]);
+  g.vestStrap = new THREE.TubeGeometry(strapCurve, 12, 0.024, 8, false);
+  g.vestStrap.scale(1.35, 0.55, 1.0);
+
+  // 流线型模压战术背包（水滴曲面外廓，非正方盒）
+  g.backpack = organicLoftGeo([
+    { x: 0, y: -0.15, z: 0.00, rx: 0.115, ry: 0.052 },
+    { x: 0, y: -0.04, z: 0.02, rx: 0.136, ry: 0.068 },
+    { x: 0, y:  0.08, z: 0.018, rx: 0.128, ry: 0.064 },
+    { x: 0, y:  0.15, z: 0.00, rx: 0.095, ry: 0.044 },
+  ], 16, { refUp: [0, 0, 1], uvU: 2, uvV: 2 });
+
+  // 2) 解剖学收细四肢（大腿上粗下细 + 小腿腓肠肌曲线 + 立体战术靴 + 肌肉臂 + 塑形手掌）
+  g.thigh = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.00, rx: 0.096, ry: 0.100 },
+    { x: 0, y: -0.14, z: -0.006, rx: 0.090, ry: 0.094 },
+    { x: 0, y: -0.30, z: -0.004, rx: 0.078, ry: 0.080 },
+    { x: 0, y: -0.44, z:  0.00, rx: 0.068, ry: 0.070 },
+  ], 16, { refUp: [0, 0, -1], uvU: 2, uvV: 2 });
+
+  g.shin = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.00, rx: 0.068, ry: 0.070 },
+    { x: 0, y: -0.12, z:  0.010, rx: 0.074, ry: 0.078 },
+    { x: 0, y: -0.26, z:  0.006, rx: 0.062, ry: 0.065 },
+    { x: 0, y: -0.38, z:  0.00, rx: 0.054, ry: 0.056 },
+  ], 16, { refUp: [0, 0, -1], uvU: 2, uvV: 2 });
+
+  // 弧面护膝壳
+  g.kneePad = new THREE.SphereGeometry(0.066, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  g.kneePad.rotateX(-Math.PI / 2);
+  g.kneePad.scale(0.95, 1.12, 0.58);
+
+  // 立体战靴（圆润防砸鞋头 + 脚背弓弧 + 踝口收束）
+  g.boot = organicLoftGeo([
+    { x: 0, y:  0.01, z:  0.088, rx: 0.062, ry: 0.056 },
+    { x: 0, y:  0.00, z:  0.010, rx: 0.068, ry: 0.058 },
+    { x: 0, y: -0.010, z: -0.078, rx: 0.066, ry: 0.044 },
+    { x: 0, y: -0.018, z: -0.148, rx: 0.054, ry: 0.032 },
+  ], 14, { belly: 0.85, capEndLen: 0.024 });
+  g.bootCuff = new THREE.CylinderGeometry(0.058, 0.064, 0.075, 14);
+  g.bootSole = organicLoftGeo([
+    { x: 0, y: -0.048, z:  0.094, rx: 0.068, ry: 0.020 },
+    { x: 0, y: -0.048, z:  0.005, rx: 0.072, ry: 0.020 },
+    { x: 0, y: -0.048, z: -0.085, rx: 0.071, ry: 0.020 },
+    { x: 0, y: -0.046, z: -0.156, rx: 0.058, ry: 0.018 },
+  ], 12, { belly: 0.9, capEndLen: 0.018 });
+
+  // 三角肌上臂 + 收细前臂 + 弧面护肩 + 塑形战术手套掌
+  g.joint = new THREE.SphereGeometry(0.074, 14, 12);
+  g.upper = organicLoftGeo([
+    { x: 0, y:  0.02, z: 0, rx: 0.074, ry: 0.074 },
+    { x: 0, y: -0.10, z: 0, rx: 0.068, ry: 0.070 },
+    { x: 0, y: -0.22, z: 0, rx: 0.060, ry: 0.062 },
+    { x: 0, y: -0.31, z: 0, rx: 0.054, ry: 0.056 },
+  ], 14, { refUp: [0, 0, -1] });
+
+  g.lower = organicLoftGeo([
+    { x: 0, y:  0.01, z: 0, rx: 0.056, ry: 0.058 },
+    { x: 0, y: -0.09, z: 0, rx: 0.058, ry: 0.060 },
+    { x: 0, y: -0.19, z: 0, rx: 0.050, ry: 0.052 },
+    { x: 0, y: -0.27, z: 0, rx: 0.042, ry: 0.044 },
+  ], 14, { refUp: [0, 0, -1] });
+
+  g.cuff = new THREE.CylinderGeometry(0.054, 0.048, 0.068, 14);
+  // 实心厚重弧面护肩甲（闭合放样厚壳，紧贴三角肌不悬空不显薄片）
+  g.pauldron = organicLoftGeo([
+    { x: -0.012, y:  0.056, z: 0, rx: 0.048, ry: 0.072 },
+    { x:  0.008, y:  0.020, z: 0, rx: 0.068, ry: 0.092 },
+    { x:  0.018, y: -0.036, z: 0, rx: 0.062, ry: 0.086 },
+  ], 14, { refUp: [0, 0, -1], capStartLen: 0.014, capEndLen: 0.016 });
+
+  // 塑形手掌（掌心 + 微屈指块，非圆球）
+  g.hand = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.00, rx: 0.042, ry: 0.030 },
+    { x: 0, y: -0.02, z: -0.005, rx: 0.046, ry: 0.032 },
+    { x: 0, y: -0.062, z: -0.014, rx: 0.038, ry: 0.024 },
+  ], 12, { refUp: [0, 0, -1] });
+
+  // 3) 风格化立体头颅（自然收窄的下颌与颧骨，面部比例清晰）
+  g.neck = new THREE.CylinderGeometry(0.056, 0.068, 0.13, 14);
+  g.head = organicLoftGeo([
+    { x: 0, y:  0.010, z: -0.012, rx: 0.066, ry: 0.078 },
+    { x: 0, y:  0.055, z: -0.010, rx: 0.106, ry: 0.114 },
+    { x: 0, y:  0.118, z: -0.004, rx: 0.128, ry: 0.132 },
+    { x: 0, y:  0.184, z:  0.004, rx: 0.136, ry: 0.138 },
+    { x: 0, y:  0.242, z:  0.006, rx: 0.116, ry: 0.122 },
+    { x: 0, y:  0.278, z:  0.004, rx: 0.070, ry: 0.076 },
+  ], 22, { refUp: [0, 0, -1], capStartLen: 0.022, capEndLen: 0.024 });
+
+  g.ear   = new THREE.SphereGeometry(0.028, 10, 8);
+  g.eye   = new THREE.SphereGeometry(0.026, 14, 10);
+  g.pupil = new THREE.SphereGeometry(0.015, 12, 8);
+  g.glint = new THREE.SphereGeometry(0.006, 8, 6);
+  g.nose  = new THREE.ConeGeometry(0.019, 0.044, 8);
+  g.nose.rotateX(-Math.PI * 0.44);
+  g.brow  = new THREE.CapsuleGeometry(0.008, 0.046, 4, 8);
+  g.brow.rotateZ(Math.PI / 2);
+  g.mouth = new THREE.CapsuleGeometry(0.0065, 0.038, 4, 8);
+  g.mouth.rotateZ(Math.PI / 2);
+
+  // 分层立体发型（完整包覆后脑与头顶的厚实发冠 + 两侧鬓角 + 立体斜掠刘海）
+  g.hair = new THREE.SphereGeometry(0.158, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  g.hairLock = organicLoftGeo([
+    { x: -0.015, y:  0.032, z:  0.035, rx: 0.048, ry: 0.028 },
+    { x:  0.005, y:  0.008, z: -0.022, rx: 0.038, ry: 0.022 },
+    { x:  0.032, y: -0.024, z: -0.062, rx: 0.014, ry: 0.011 },
+  ], 10);
+
+  // Ops-Core 高切战术头盔（包覆后脑、耳侧高切线、前额微挑）
+  g.helmet = new THREE.SphereGeometry(0.164, 26, 16, 0, Math.PI * 2, 0, Math.PI * 0.54);
+  g.helmBrim = new THREE.TorusGeometry(0.158, 0.016, 8, 24);
+  g.helmBrim.rotateX(Math.PI / 2);
+  g.helmBrim.scale(1.02, 1.0, 1.08);
+
+  // 弧形包覆式战术护目镜/面罩（紧贴面部弧度，告别平砖块发光镜）
+  g.visorLens = new THREE.CylinderGeometry(0.144, 0.144, 0.052, 20, 1, true, Math.PI * 0.72, Math.PI * 0.56);
+  g.visorFrame = new THREE.CylinderGeometry(0.141, 0.141, 0.066, 20, 1, true, Math.PI * 0.69, Math.PI * 0.62);
+  g.strapBand = new THREE.TorusGeometry(0.140, 0.012, 8, 24);
+  g.strapBand.rotateX(Math.PI / 2);
+  g.strapBand.scale(1.0, 1.0, 1.04);
+
+  // 战术呼吸半面罩（罩在口鼻下方，极具特战质感）
+  g.respirator = organicLoftGeo([
+    { x: 0, y: -0.025, z: -0.015, rx: 0.066, ry: 0.042 },
+    { x: 0, y:  0.010, z: -0.038, rx: 0.050, ry: 0.034 },
+    { x: 0, y:  0.026, z: -0.055, rx: 0.026, ry: 0.020 },
+  ], 12);
+
+  // 战术耳机弧形头梁 + 声学耳罩 + 弯曲麦杆
+  g.headband = new THREE.TorusGeometry(0.156, 0.011, 8, 24, Math.PI);
+  g.cup = new THREE.CylinderGeometry(0.042, 0.046, 0.040, 16);
+  const micCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.148, 0.125, -0.01),
+    new THREE.Vector3(-0.132, 0.075, -0.088),
+    new THREE.Vector3(-0.046, 0.068, -0.144),
+  ]);
+  g.micBoom = new THREE.TubeGeometry(micCurve, 10, 0.006, 6, false);
+
+  // 重装/精英专用：实心厚重弧面护肩甲、弧面大腿甲
+  g.heavyPauldron = organicLoftGeo([
+    { x: -0.020, y:  0.082, z: 0, rx: 0.072, ry: 0.105 },
+    { x:  0.014, y:  0.028, z: 0, rx: 0.098, ry: 0.132 },
+    { x:  0.032, y: -0.052, z: 0, rx: 0.088, ry: 0.118 },
+  ], 16, { refUp: [0, 0, -1], capStartLen: 0.020, capEndLen: 0.022 });
+  g.thighPlate = new THREE.CylinderGeometry(0.104, 0.088, 0.24, 12, 1, true, Math.PI * 0.72, Math.PI * 0.56);
+  g.pouch = organicLoftGeo([
+    { x: 0, y: -0.044, z: 0, rx: 0.036, ry: 0.022 },
+    { x: 0, y:  0.000, z: 0, rx: 0.039, ry: 0.025 },
+    { x: 0, y:  0.044, z: 0, rx: 0.036, ry: 0.022 },
+  ], 10, { refUp: [0, 0, -1] });
+  g.holster = organicLoftGeo([
+    { x: 0, y:  0.07, z:  0.01, rx: 0.034, ry: 0.056 },
+    { x: 0, y:  0.00, z:  0.00, rx: 0.032, ry: 0.050 },
+    { x: 0, y: -0.08, z: -0.01, rx: 0.024, ry: 0.034 },
+  ], 10, { refUp: [0, 0, -1] });
+
+  // 主角专属酷炫配件：AR 战术墨镜（微泛青光 HUD 边）、高领围脖、左臂全息战术腕表、发光碳纤战术背包
+  g.shades = new THREE.CylinderGeometry(0.154, 0.152, 0.044, 20, 1, true, Math.PI * 0.74, Math.PI * 0.52);
+  g.scarf = new THREE.TorusGeometry(0.088, 0.032, 10, 20);
+  g.scarf.rotateX(Math.PI / 2);
+  g.scarf.scale(1.18, 1.0, 1.08);
+  g.wristPad = new THREE.CylinderGeometry(0.056, 0.054, 0.068, 12, 1, true, Math.PI * 0.65, Math.PI * 0.70);
+
+  Object.keys(g).forEach(function (k) { g[k].userData.shared = true; });
+  return g;
+})();
 
 function hmesh(geo, m, x, y, z) {
   const o = new THREE.Mesh(geo, m);
@@ -1317,107 +1843,183 @@ function hmesh(geo, m, x, y, z) {
 // opt: face 露脸 / hair 发型 / headset 耳机 / helmet 头盔 / mask 面罩 / goggles 护目镜 / backpack / holster
 function buildHuman(M, opt, group) {
   group = group || new THREE.Group();
+  // 给布料和战术背心挂载细腻微凹凸贴图（保留原颜色与受击闪白）
+  if (M.chassis && !M.chassis.bumpMap) { M.chassis.bumpMap = TACTICAL_BUMP; M.chassis.bumpScale = 0.015; }
+  if (M.pants && !M.pants.bumpMap) { M.pants.bumpMap = TACTICAL_BUMP; M.pants.bumpScale = 0.018; }
+  if (M.plate && !M.plate.map && !M.plate.bumpMap) { M.plate.bumpMap = TACTICAL_BUMP; M.plate.bumpScale = 0.012; }
+
   const root = grp(group, 0, 0, 0);
   const hips = grp(root, 0, 0.95, 0);
 
-  // 骨盆：裤子 + 腰带 + 皮带扣
-  hips.add(rbox(0.33, 0.18, 0.22, M.pants, 0, 0, 0));
-  hips.add(rbox(0.35, 0.06, 0.235, M.belt, 0, 0.07, 0));
-  hips.add(rbox(0.06, 0.05, 0.03, M.metal, 0, 0.07, -0.12));
+  // 骨盆：流线裤胯 + 弧形战术腰带 + 金属卡扣 + 侧腰包
+  hips.add(hmesh(HUMAN_GEO.pelvis, M.pants, 0, 0, 0));
+  hips.add(hmesh(HUMAN_GEO.beltRing, M.belt, 0, 0.068, 0));
+  hips.add(rbox(0.054, 0.044, 0.022, M.metal, 0, 0.068, -0.122));
+  [-1, 1].forEach(function (sd) {
+    hips.add(hmesh(HUMAN_GEO.pouch, M.dark, sd * 0.168, 0.032, 0.02).rotateY(sd * Math.PI / 2));
+  });
 
   function makeLeg(side) {
     const hip = grp(hips, 0.095 * side, -0.05, 0);
-    hip.add(hmesh(HUMAN_GEO.thigh, M.pants, 0, -0.22, 0));
-    if (opt.holster && side > 0) hip.add(rbox(0.07, 0.17, 0.12, M.dark, 0.095, -0.17, 0));
+    hip.add(hmesh(HUMAN_GEO.thigh, M.pants, 0, 0, 0));
+    if (opt.holster && side > 0) {
+      const hol = hmesh(HUMAN_GEO.holster, M.dark, 0.092, -0.16, 0);
+      hip.add(hol);
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.008, 6, 16), M.dark);
+      strap.rotation.x = Math.PI / 2; strap.position.y = -0.17;
+      hip.add(strap);
+    }
     const knee = grp(hip, 0, -0.45, 0);
-    knee.add(rbox(0.13, 0.11, 0.07, M.dark, 0, -0.03, -0.065));     // 护膝
-    knee.add(hmesh(HUMAN_GEO.shin, M.pants, 0, -0.21, 0));
+    knee.add(hmesh(HUMAN_GEO.kneePad, M.dark, 0, -0.02, -0.048));     // 弧面护膝
+    knee.add(hmesh(HUMAN_GEO.shin, M.pants, 0, 0, 0));
     const foot = grp(knee, 0, -0.39, 0);
-    foot.add(rbox(0.15, 0.12, 0.27, M.boots, 0, 0.0, -0.04));       // 靴
-    foot.add(rbox(0.16, 0.035, 0.28, M.dark, 0, -0.058, -0.04));    // 鞋底
+    foot.add(hmesh(HUMAN_GEO.bootCuff, M.boots, 0, 0.045, 0.01));     // 靴筒收口
+    foot.add(hmesh(HUMAN_GEO.boot, M.boots, 0, 0, 0));                // 立体流线战靴
+    foot.add(hmesh(HUMAN_GEO.bootSole, M.dark, 0, 0, 0));             // 凹凸橡胶鞋底
     return { hip: hip, knee: knee, foot: foot };
   }
   const legL = makeLeg(-1);
   const legR = makeLeg(1);
 
-  // 躯干：夹克 + 战术背心 + 胸前阵营色标
+  // 躯干：倒三角运动轮廓 + 削肩六边形防弹背心 + 弧形肩带 + 弹匣包 + 立领
   const torso = grp(root, 0, 0.97, 0);
-  torso.add(rbox(0.31, 0.24, 0.20, M.chassis, 0, 0.14, 0));         // 腹
-  torso.add(rbox(0.41, 0.28, 0.24, M.chassis, 0, 0.40, 0));         // 胸
-  torso.add(rbox(0.39, 0.34, 0.07, M.plate, 0, 0.33, -0.105));      // 背心前片
-  torso.add(rbox(0.39, 0.34, 0.07, M.plate, 0, 0.33, 0.105));       // 背心后片
-  torso.add(rbox(0.09, 0.09, 0.05, M.dark, -0.1, 0.23, -0.15));     // 弹匣袋
-  torso.add(rbox(0.09, 0.09, 0.05, M.dark, 0.1, 0.23, -0.15));
-  torso.add(rbox(0.13, 0.04, 0.02, M.belt, -0.09, 0.44, -0.143));   // 阵营色标
-  torso.add(rbox(0.21, 0.06, 0.17, M.chassis, 0, 0.555, 0));        // 衣领
+  torso.add(hmesh(HUMAN_GEO.torso, M.chassis, 0, 0, 0));
+  torso.add(hmesh(HUMAN_GEO.collar, M.chassis, 0, 0.545, 0));
+  const vf = hmesh(HUMAN_GEO.vestPlate, M.plate, 0, 0.34, -0.138);
+  const vb = hmesh(HUMAN_GEO.vestPlate, M.plate, 0, 0.34,  0.138);
+  vb.rotation.y = Math.PI;
+  torso.add(vf, vb);
+  [-0.088, 0.088].forEach(function (x) {
+    torso.add(hmesh(HUMAN_GEO.vestStrap, M.plate, x, 0, 0));
+  });
+  // 胸前三联曲面弹匣包 + 阵营色识别条
+  [-0.090, 0, 0.090].forEach(function (x) {
+    torso.add(hmesh(HUMAN_GEO.pouch, M.dark, x, 0.24, -0.160));
+  });
+  torso.add(rbox(0.115, 0.032, 0.016, M.belt, -0.068, 0.41, -0.162));
   if (opt.backpack) {
-    torso.add(rbox(0.28, 0.30, 0.13, M.dark, 0, 0.36, 0.19));
-    torso.add(rbox(0.22, 0.08, 0.05, M.belt, 0, 0.30, 0.26));
+    torso.add(hmesh(HUMAN_GEO.backpack, M.dark, 0, 0.36, 0.178));
+    torso.add(rbox(0.16, 0.032, 0.024, M.belt, 0, 0.32, 0.250));
+    // 战术电台天线
+    torso.add(cyl(0.005, 0.007, 0.24, 6, M.dark, 0.085, 0.56, 0.19).rotateX(0.12));
+    if (opt.hero && M.glow) {
+      // 主角背部视觉焦点（第三人称常驻视角）：双道青色能量导流条 + 肩部战术灯
+      [-0.062, 0.062].forEach(function (x) {
+        torso.add(rbox(0.016, 0.15, 0.016, M.glow, x, 0.37, 0.246));
+      });
+      torso.add(cyl(0.016, 0.018, 0.042, 10, M.metal, -0.095, 0.54, 0.14).rotateX(Math.PI / 2));
+      torso.add(cyl(0.012, 0.012, 0.012, 10, M.glow, -0.095, 0.54, 0.116).rotateX(Math.PI / 2));
+    }
+  }
+  if (opt.hero) {
+    // 酷炫特战高领围脖 + 胸口微光战术徽章条
+    torso.add(hmesh(HUMAN_GEO.scarf, M.dark, 0, 0.562, -0.004));
+    if (M.glow) torso.add(rbox(0.09, 0.016, 0.014, M.glow, 0.068, 0.41, -0.162));
   }
 
-  // 头
+  // 头颅（收窄下颌 + 立体五官/分层发型/弧形耳机 或 Ops-Core 盔镜+半面罩）
   const neck = grp(torso, 0, 0.56, 0);
   neck.add(hmesh(HUMAN_GEO.neck, opt.mask ? M.hood : M.skin, 0, 0.04, 0));
   const head = grp(neck, 0, 0.06, 0);
-  const skull = hmesh(HUMAN_GEO.head, opt.mask ? M.hood : M.skin, 0, 0.14, 0);
-  skull.scale.set(1, 1.08, 1.03);
-  head.add(skull);
+  head.add(hmesh(HUMAN_GEO.head, opt.mask ? M.hood : M.skin, 0, 0, 0));
   [-1, 1].forEach(function (sd) {
-    const ear = hmesh(HUMAN_GEO.ear, opt.mask ? M.hood : M.skin, 0.152 * sd, 0.13, 0.005);
-    ear.scale.set(0.55, 1, 0.9);
+    const ear = hmesh(HUMAN_GEO.ear, opt.mask ? M.hood : M.skin, 0.136 * sd, 0.145, 0.008);
+    ear.scale.set(0.48, 1.05, 0.85);
     head.add(ear);
   });
 
   if (opt.face) {
     [-1, 1].forEach(function (sd) {
-      const w = hmesh(HUMAN_GEO.eye, M.eyeWhite, 0.056 * sd, 0.152, -0.128);
-      w.scale.set(1, 1.15, 0.6);
-      const pu = hmesh(HUMAN_GEO.pupil, M.pupil, 0.054 * sd, 0.150, -0.146);
-      pu.scale.set(1, 1.2, 0.6);
-      const brow = rbox(0.062, 0.016, 0.02, M.hair, 0.058 * sd, 0.202, -0.137);
-      brow.rotation.z = -0.12 * sd;
-      head.add(w, pu, brow);
+      const w = hmesh(HUMAN_GEO.eye, M.eyeWhite, 0.048 * sd, 0.158, -0.132);
+      w.scale.set(1.06, 1.0, 0.58);
+      const pu = hmesh(HUMAN_GEO.pupil, M.pupil, 0.046 * sd, 0.157, -0.145);
+      pu.scale.set(1.0, 1.08, 0.55);
+      const gl = hmesh(HUMAN_GEO.glint, M.eyeWhite, 0.052 * sd, 0.163, -0.152);
+      const brow = hmesh(HUMAN_GEO.brow, M.hair, 0.050 * sd, 0.198, -0.138);
+      brow.rotation.z = -0.14 * sd;
+      head.add(w, pu, gl, brow);
     });
-    const nose = hmesh(HUMAN_GEO.nose, M.skin, 0, 0.112, -0.157);
-    nose.scale.set(0.9, 1.1, 0.9);
-    head.add(nose);
-    head.add(rbox(0.06, 0.013, 0.015, M.lips, 0, 0.066, -0.143));   // 嘴
+    head.add(hmesh(HUMAN_GEO.nose, M.skin, 0, 0.118, -0.146));
+    head.add(hmesh(HUMAN_GEO.mouth, M.lips, 0, 0.068, -0.128));
   }
   if (opt.hair) {
-    const hair = hmesh(HUMAN_GEO.hair, M.hair, 0, 0.15, 0.012);
-    hair.rotation.x = 0.5;                  // 前沿抬高露出额头，后脑盖得更低
-    hair.scale.set(1.03, 1.06, 1.06);
+    const hair = hmesh(HUMAN_GEO.hair, M.hair, 0, 0.158, 0.012);
+    hair.rotation.x = 0.36;
+    hair.scale.set(0.98, 1.02, 1.02);
     head.add(hair);
-    head.add(rbox(0.16, 0.05, 0.06, M.hair, 0.02, 0.265, -0.115).rotateZ(0.18));  // 刘海
+    // 立体动感斜掠刘海与侧发束（主角更帅气利落的刺猬/背头层次感）
+    [
+      [-0.062, 0.242, -0.118,  0.14,  0.28, -0.42, 1.10],
+      [-0.004, 0.262, -0.128,  0.18,  0.08, -0.18, 1.28],
+      [ 0.056, 0.250, -0.124,  0.16, -0.16,  0.12, 1.15],
+      [ 0.102, 0.228, -0.098,  0.10, -0.34,  0.38, 0.92],
+      [ 0.000, 0.292, -0.045,  0.34,  0.04, -0.08, 1.35],
+    ].forEach(function (l) {
+      const lk = hmesh(HUMAN_GEO.hairLock, M.hair, l[0], l[1], l[2]);
+      lk.rotation.set(l[3], l[4], l[5]);
+      lk.scale.setScalar(l[6]);
+      head.add(lk);
+    });
+  }
+  if (opt.hero && M.shades) {
+    // 酷炫弧面战术 AR 墨镜 + 右镜框微弱青蓝全息 HUD 光条（完整包覆眼部不穿模）
+    const sh = hmesh(HUMAN_GEO.shades, M.shades, 0, 0.162, -0.008);
+    head.add(sh);
+    if (M.glow) {
+      head.add(rbox(0.060, 0.009, 0.010, M.glow, 0.052, 0.176, -0.160));
+    }
   }
   if (opt.headset) {
+    head.add(hmesh(HUMAN_GEO.headband, M.dark, 0, 0.152, 0.008));
     [-1, 1].forEach(function (sd) {
-      head.add(hmesh(HUMAN_GEO.cup, M.dark, 0.165 * sd, 0.13, 0).rotateZ(Math.PI / 2));
+      head.add(hmesh(HUMAN_GEO.cup, M.dark, 0.148 * sd, 0.142, 0.005).rotateZ(Math.PI / 2));
+      const accentCup = hmesh(HUMAN_GEO.cup, M.belt, 0.162 * sd, 0.142, 0.005);
+      accentCup.rotation.z = Math.PI / 2;
+      accentCup.scale.set(0.55, 0.35, 0.55);
+      head.add(accentCup);
     });
-    head.add(rbox(0.018, 0.018, 0.12, M.dark, -0.14, 0.075, -0.075).rotateY(0.6));  // 麦克风
+    head.add(hmesh(HUMAN_GEO.micBoom, M.dark, 0, 0, 0));
   }
   if (opt.helmet) {
-    const hm = hmesh(HUMAN_GEO.helmet, M.helmet, 0, 0.16, 0.005);
-    hm.scale.set(1.04, 1.02, 1.1);
+    const hm = hmesh(HUMAN_GEO.helmet, M.helmet, 0, 0.168, 0.008);
+    hm.scale.set(1.03, 0.98, 1.08);
     head.add(hm);
-    head.add(rbox(0.36, 0.035, 0.38, M.helmet, 0, 0.165, 0.005));   // 盔檐
+    head.add(hmesh(HUMAN_GEO.helmBrim, M.helmet, 0, 0.172, 0.008));
+    // 前额夜视仪挂座 + 侧导轨
+    head.add(rbox(0.056, 0.052, 0.028, M.dark, 0, 0.232, -0.162).rotateX(-0.28));
+    [-1, 1].forEach(function (sd) {
+      head.add(rbox(0.016, 0.026, 0.12, M.dark, sd * 0.162, 0.192, -0.01));
+    });
   }
   if (opt.goggles) {
-    head.add(rbox(0.31, 0.03, 0.30, M.dark, 0, 0.15, 0.012));       // 绑带
-    head.add(rbox(0.25, 0.065, 0.05, M.eye, 0, 0.152, -0.142));     // 发光镜片
+    // 贴合面部曲率的弧面护目镜 + 绑带 + 下颌特战呼吸面罩
+    head.add(hmesh(HUMAN_GEO.strapBand, M.dark, 0, 0.162, 0.008));
+    const vf2 = hmesh(HUMAN_GEO.visorFrame, M.dark, 0, 0.162, 0.002);
+    const vl = hmesh(HUMAN_GEO.visorLens, M.eye, 0, 0.162, -0.004);
+    head.add(vf2, vl);
+    if (opt.mask) {
+      head.add(hmesh(HUMAN_GEO.respirator, M.dark, 0, 0.072, -0.104));
+    }
   }
 
-  // 手臂
+  // 手臂（流线三角肌 + 实心贴合肩甲 + 收细前臂 + 塑形手套掌）
   function makeArm(side) {
-    const shoulder = grp(torso, 0.255 * side, 0.47, 0);
+    const shoulder = grp(torso, 0.236 * side, 0.465, 0);
     shoulder.add(hmesh(HUMAN_GEO.joint, M.chassis, 0, 0, 0));
-    shoulder.add(hmesh(HUMAN_GEO.upper, M.chassis, 0, -0.155, 0));
-    shoulder.add(rbox(0.13, 0.07, 0.16, M.plate, 0.025 * side, 0.065, 0).rotateZ(-0.3 * side)); // 肩垫
+    shoulder.add(hmesh(HUMAN_GEO.upper, M.chassis, 0, 0, 0));
+    const pad = hmesh(HUMAN_GEO.pauldron, M.plate, 0.022 * side, 0.015, 0);
+    pad.scale.x = side;
+    shoulder.add(pad);
     const elbow = grp(shoulder, 0, -0.31, 0);
-    elbow.add(hmesh(HUMAN_GEO.lower, M.chassis, 0, -0.13, 0));
-    elbow.add(rbox(0.11, 0.07, 0.11, M.gloves, 0, -0.22, 0));        // 手套袖口
+    elbow.add(hmesh(HUMAN_GEO.lower, M.chassis, 0, 0, 0));
+    elbow.add(hmesh(HUMAN_GEO.cuff, M.gloves, 0, -0.225, 0));
+    if (opt.hero && side < 0 && M.glow) {
+      // 主角左前臂全息战术腕屏
+      elbow.add(hmesh(HUMAN_GEO.wristPad, M.dark, 0, -0.16, 0));
+      elbow.add(rbox(0.036, 0.044, 0.008, M.glow, 0, -0.16, -0.058));
+    }
     const hand = grp(elbow, 0, -0.28, 0);
-    hand.add(hmesh(HUMAN_GEO.hand, M.gloves, 0, -0.02, 0));
+    hand.add(hmesh(HUMAN_GEO.hand, M.gloves, 0, 0, 0));
     return { shoulder: shoulder, elbow: elbow, hand: hand };
   }
   const armL = makeArm(-1);
@@ -1434,25 +2036,26 @@ function buildHuman(M, opt, group) {
 (function buildPlayerModel() {
   const box = rbox;
   const M = {
-    skin:     std(0xf2c29f, 0.62, 0.0),
-    hair:     std(0x3a2718, 0.75, 0.05),
-    lips:     std(0xa85e4e, 0.6, 0.0),
-    eyeWhite: std(0xf7f7f5, 0.3, 0.0),
-    pupil:    std(0x1c1d22, 0.25, 0.0),
-    chassis:  std(0x2f6fb3, 0.72, 0.05),    // 蓝色夹克
-    plate:    std(0x283a52, 0.68, 0.15),    // 深色战术背心
-    pants:    std(0x4a5563, 0.85, 0.02),
-    boots:    std(0x3b2c21, 0.7, 0.05),
-    gloves:   std(0x2a2b2e, 0.6, 0.1),
-    belt:     std(0xff8a3d, 0.5, 0.1),      // 橙色识别色
-    dark:     std(0x25292f, 0.7, 0.2),
-    metal:    std(0xc2ccd6, 0.26, 0.95),
-    accent:   std(0xff8a3d, 0.44, 0.30),
-    glow:     emissive(0x0b2a38, 0x4dd0ff, 2.4, 0.25, 0.10),
-    gunA:     std(0x23282f, 0.44, 0.70),
-    gunB:     std(0x4b535d, 0.30, 0.90),
+    skin:     std(0xf0be9a, 0.58, 0.0),
+    hair:     std(0x231d19, 0.68, 0.08),    // 利落深乌黑短发
+    lips:     std(0xa65d4e, 0.55, 0.0),
+    eyeWhite: std(0xf7f7f5, 0.25, 0.0),
+    pupil:    std(0x181c24, 0.20, 0.0),
+    shades:   emissive(0x0b192c, 0x1e6b99, 0.55, 0.12, 0.88),    // 反光黑钛青釉 AR 战术镜片
+    chassis:  std(0x24568f, 0.62, 0.12),    // 深钴蓝特战夹克（更沉稳硬朗）
+    plate:    std(0x1b2330, 0.55, 0.28),    // 暗碳纤防弹背心
+    pants:    std(0x36404e, 0.78, 0.05),
+    boots:    std(0x28211c, 0.62, 0.08),
+    gloves:   std(0x1f2228, 0.52, 0.15),
+    belt:     std(0xff7e2e, 0.45, 0.18),    // 高亮战术橙识别色
+    dark:     std(0x1c2026, 0.62, 0.25),
+    metal:    std(0xc8d2dc, 0.24, 0.95),
+    accent:   std(0xff7e2e, 0.42, 0.30),
+    glow:     emissive(0x0b2a38, 0x4dd0ff, 2.4, 0.22, 0.12),
+    gunA:     std(0x23282f, 0.42, 0.72),
+    gunB:     std(0x4b535d, 0.28, 0.90),
   };
-  const rig = buildHuman(M, { face: true, hair: true, headset: true, backpack: true, holster: true }, playerRig);
+  const rig = buildHuman(M, { face: true, hair: true, headset: true, backpack: true, holster: true, hero: true }, playerRig);
   const root = rig.root, hips = rig.hips, torso = rig.torso, neck = rig.neck, head = rig.head;
   const legL = rig.legL, legR = rig.legR, armL = rig.armL, armR = rig.armR;
 
@@ -1659,22 +2262,32 @@ function buildHuman(M, opt, group) {
     ],
   };
 
-  // ── 护甲升级后长出来的装备：护肩 → 胸板护领 → 大腿板护裆 → 头盔；复合装甲给发光镶边 ──
-  const MG = { gear: std(0x1f2a3a, 0.55, 0.3), glow: emissive(0x0b2a38, 0x4dd0ff, 1.5, 0.3, 0.1) };
+  // ── 护甲升级后长出来的装备：弧面重护肩 → 削肩重胸板护领 → 弧面大腿甲 → Ops-Core 盔镜；复合装甲给发光镶边 ──
+  const MG = { gear: std(0x1f2a3a, 0.52, 0.35), glow: emissive(0x0b2a38, 0x4dd0ff, 1.5, 0.3, 0.1) };
+  MG.gear.bumpMap = TACTICAL_BUMP; MG.gear.bumpScale = 0.012;
   const gear = { pads: [], chest: [], legs: [], helmet: [], trim: [], glow: MG.glow };
   [-1, 1].forEach(function (sd) {
     const arm = sd < 0 ? armL : armR, leg = sd < 0 ? legL : legR;
-    const pad = rbox(0.19, 0.10, 0.22, MG.gear, 0.03 * sd, 0.11, 0); arm.shoulder.add(pad); gear.pads.push(pad);
-    const tp = rbox(0.11, 0.24, 0.07, MG.gear, 0, -0.20, -0.075); leg.hip.add(tp); gear.legs.push(tp);
-    const line = rbox(0.06, 0.02, 0.012, MG.glow, 0.14 * sd, 0.30, -0.172); torso.add(line); gear.trim.push(line);
+    const pad = hmesh(HUMAN_GEO.heavyPauldron, MG.gear, 0.032 * sd, 0.015, 0);
+    pad.scale.x = sd;
+    arm.shoulder.add(pad); gear.pads.push(pad);
+    const tp = hmesh(HUMAN_GEO.thighPlate, MG.gear, 0, -0.20, 0);
+    leg.hip.add(tp); gear.legs.push(tp);
+    const line = rbox(0.055, 0.018, 0.012, MG.glow, 0.125 * sd, 0.32, -0.172); torso.add(line); gear.trim.push(line);
   });
-  const chestPlate = rbox(0.42, 0.30, 0.05, MG.gear, 0, 0.38, -0.145); torso.add(chestPlate); gear.chest.push(chestPlate);
-  const collar = rbox(0.26, 0.06, 0.17, MG.gear, 0, 0.60, 0.01); torso.add(collar); gear.chest.push(collar);
-  const groin = rbox(0.27, 0.12, 0.21, MG.gear, 0, -0.12, 0); hips.add(groin); gear.chest.push(groin);
-  const chestLine = rbox(0.30, 0.02, 0.012, MG.glow, 0, 0.44, -0.172); torso.add(chestLine); gear.trim.push(chestLine);
-  const helm = hmesh(HUMAN_GEO.helmet, MG.gear, 0, 0.16, 0.005); helm.scale.set(1.14, 1.12, 1.2); head.add(helm); gear.helmet.push(helm);
-  const brim = rbox(0.34, 0.035, 0.36, MG.gear, 0, 0.165, 0.005); head.add(brim); gear.helmet.push(brim);
-  const visor = rbox(0.26, 0.05, 0.03, MG.glow, 0, 0.15, -0.19); head.add(visor); gear.helmet.push(visor);
+  const chestPlate = hmesh(HUMAN_GEO.vestPlate, MG.gear, 0, 0.35, -0.154);
+  chestPlate.scale.set(1.12, 1.06, 1.15);
+  torso.add(chestPlate); gear.chest.push(chestPlate);
+  const collar = hmesh(HUMAN_GEO.collar, MG.gear, 0, 0.57, 0.005);
+  collar.scale.set(1.32, 1.15, 1.26);
+  torso.add(collar); gear.chest.push(collar);
+  const groin = hmesh(HUMAN_GEO.pouch, MG.gear, 0, -0.09, -0.085);
+  groin.scale.set(2.4, 1.35, 1.5);
+  hips.add(groin); gear.chest.push(groin);
+  const chestLine = rbox(0.24, 0.018, 0.012, MG.glow, 0, 0.43, -0.178); torso.add(chestLine); gear.trim.push(chestLine);
+  const helm = hmesh(HUMAN_GEO.helmet, MG.gear, 0, 0.174, 0.008); helm.scale.set(1.08, 1.02, 1.14); head.add(helm); gear.helmet.push(helm);
+  const brim = hmesh(HUMAN_GEO.helmBrim, MG.gear, 0, 0.178, 0.008); brim.scale.set(1.06, 1.0, 1.08); head.add(brim); gear.helmet.push(brim);
+  const visor = hmesh(HUMAN_GEO.visorLens, MG.glow, 0, 0.165, -0.012); visor.scale.set(1.05, 1.0, 1.05); head.add(visor); gear.helmet.push(visor);
   gear.pads.concat(gear.chest, gear.legs, gear.helmet, gear.trim).forEach(function (m) { m.visible = false; });
   playerRig.userData.gear = gear;
   playerRig.userData.mats.gearGlow = MG.glow;
@@ -1895,8 +2508,8 @@ const E = CFG.enemy;
 function makeEnemyMats(variant) {
   const g = variant === 'gunner', a = variant === 'archer', f = variant === 'flyer', b = variant === 'boomer', bs = variant === 'boss', fl = variant === 'flamer', sh = variant === 'shield', el2 = variant === 'elite', su = variant === 'summoner', dn = variant === 'dino';
   const M = {
-    chassis: std(dn ? 0x4a4f58 : su ? 0x6a3f9a : el2 ? 0xb8962a : bs ? 0x3a3f4a : sh ? 0x4a5a70 : fl ? 0xb84a1e : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, 0.72, 0.05),
-    plate:   std(dn ? 0x23262c : su ? 0x2a1a3a : el2 ? 0x3a2f10 : bs ? 0x1f232b : sh ? 0x2c3440 : fl ? 0x3a2a1a : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, 0.68, 0.15),
+    chassis: std(dn ? 0xd2d6dc : su ? 0x6a3f9a : el2 ? 0xb8962a : bs ? 0x3a3f4a : sh ? 0x4a5a70 : fl ? 0xb84a1e : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, dn ? 0.80 : 0.72, dn ? 0.08 : 0.05),
+    plate:   std(dn ? 0xd8dce2 : su ? 0x2a1a3a : el2 ? 0x3a2f10 : bs ? 0x1f232b : sh ? 0x2c3440 : fl ? 0x3a2a1a : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, dn ? 0.72 : 0.68, dn ? 0.14 : 0.15),
     pants:   std(g ? 0x353846 : a ? 0x2f3a2a : f ? 0x8a5a14 : 0x3a3b40, 0.85, 0.02),
     boots:   std(0x231f1d, 0.7, 0.05),
     gloves:  std(0x1e1f22, 0.6, 0.1),
@@ -1906,8 +2519,22 @@ function makeEnemyMats(variant) {
     dark:    std(0x24262c, 0.7, 0.2),
     metal:   std(0xaab3bd, 0.28, 0.92),
     skin:    std(0xd9a07c, 0.62, 0.0),
-    eye:     emissive(0x3a0806, dn ? 0xff2a1a : bs ? 0xff6a2a : fl ? 0xffd24d : g ? 0xffa630 : a ? 0x7dff6a : f ? 0x4dd0ff : 0xff3b2f, 3.0, 0.2, 0.3),
+    eye:     emissive(dn ? 0x3a1804 : 0x3a0806, dn ? 0xff9a28 : bs ? 0xff6a2a : fl ? 0xffd24d : g ? 0xffa630 : a ? 0x7dff6a : f ? 0x4dd0ff : 0xff3b2f, 3.0, 0.2, 0.3),
   };
+  if (dn) {
+    M.chassis.color.setHex(0xe4e8ee);
+    M.chassis.roughness = 0.68; M.chassis.metalness = 0.10;
+    M.chassis.map = DINO_TEX.skin; M.chassis.bumpMap = DINO_TEX.bump; M.chassis.bumpScale = 0.24;
+    M.plate.color.setHex(0xe8ecf2);
+    M.plate.roughness = 0.64; M.plate.metalness = 0.16;
+    M.plate.map = DINO_TEX.fin; M.plate.bumpMap = DINO_TEX.finBump; M.plate.bumpScale = 0.18;
+    M.belly = std(0xd4cdc2, 0.74, 0.08);
+    M.belly.map = DINO_TEX.skin; M.belly.bumpMap = DINO_TEX.bump; M.belly.bumpScale = 0.24;
+    M.claw = std(0x9a8252, 0.44, 0.14);
+    M.tooth = std(0xece2cc, 0.34, 0.06);
+    M.mouth = std(0x7c2232, 0.44, 0.05);
+    M.dorsalGlow = emissive(0x0b2c44, 0x38dcff, 0.65, 0.22, 0.15);
+  }
   if (b) { M.plate.map = withRepeat(HAZARD_TEX, 2, 1); M.lamp = emissive(0x3a0806, 0xff2a1a, 2.5, 0.3, 0.1); }
   if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (su) { M.orb = emissive(0x2a1a4a, 0xc08aff, 2.6, 0.3, 0.2); M.robe = std(0x4a2a6a, 0.8, 0.05); }
@@ -1931,74 +2558,447 @@ function buildRifle(M, hand) {
   return muzzle;
 }
 
-// 机械恐龙：身体、脖子、带下颚的头、两段式尾巴、两条粗腿、肩上的激光发射器。
-// 尺寸按"体高 7 米"设计，出场时相机会自动拉远，保证整只都在画面里
+// 50 关最终 Boss：传奇哥斯拉建模（多角度参考精雕：高耸三排珊瑚枫叶背鳍、
+// 浑厚双胸肌与树皮横褶粗大腿、粗短强健颈部与怒目咆哮鳄吻头、四爪前肢、长弧尾）
+// 朝向约定：-Z 为正前方（头/胸/脚趾），+Z 为后方（背鳍/尾巴），y=0 为脚底地面
+let _DINO_GEO = null;
+function getDinoGeo() {
+  if (_DINO_GEO) return _DINO_GEO;
+  const g = {};
+
+  // 1) 主躯干放样（自盆骨/尾根向前上拱起至宽厚胸肩与颈根）
+  g.torso = organicLoftGeo([
+    { x: 0, y: -0.45, z:  1.05, rx: 0.96, ry: 0.86, belly: 0.25 },
+    { x: 0, y: -0.15, z:  0.62, rx: 1.24, ry: 1.12, belly: 0.35 },
+    { x: 0, y:  0.32, z:  0.22, rx: 1.38, ry: 1.28, belly: 0.50 },
+    { x: 0, y:  0.86, z: -0.12, rx: 1.32, ry: 1.28, belly: 0.42, ridge: 0.08 },
+    { x: 0, y:  1.42, z: -0.48, rx: 1.44, ry: 1.36, belly: 0.28, ridge: 0.14 },
+    { x: 0, y:  1.96, z: -0.82, rx: 1.38, ry: 1.22, belly: 0.18, ridge: 0.16 },
+    { x: 0, y:  2.42, z: -1.04, rx: 0.98, ry: 0.90, belly: 0.12, ridge: 0.12 },
+  ], 20, { ribAmp: 0.035, ribFreq: 14, bumpAmp: 0.032, bumpSeed: 1.1, uvU: 3, uvV: 3 });
+
+  // 胸腹鳞甲板（中腹略微隆起的叠瓦横纹腹甲）
+  g.belly = organicLoftGeo([
+    { x: 0, y: -0.20, z: -0.30, rx: 0.62, ry: 0.24 },
+    { x: 0, y:  0.30, z: -0.68, rx: 0.80, ry: 0.30 },
+    { x: 0, y:  0.86, z: -0.96, rx: 0.84, ry: 0.30 },
+    { x: 0, y:  1.42, z: -1.26, rx: 0.88, ry: 0.32 },
+    { x: 0, y:  1.88, z: -1.42, rx: 0.72, ry: 0.26 },
+  ], 14, { ribAmp: 0.075, ribFreq: 13, bumpAmp: 0.02, bumpSeed: 2.3, uvU: 2, uvV: 3 });
+
+  // 左右胸肌块（正面图极明显的左右分离强壮胸肌）
+  g.pec = organicLoftGeo([
+    { x: 0, y: -0.35, z:  0.12, rx: 0.42, ry: 0.24 },
+    { x: 0, y:  0.00, z: -0.06, rx: 0.58, ry: 0.34 },
+    { x: 0, y:  0.36, z:  0.04, rx: 0.48, ry: 0.28 },
+  ], 14, { refUp: [0, 0, -1], bumpAmp: 0.035, bumpSeed: 3.1, uvU: 1.5, uvV: 1.5 });
+
+  // 2) 粗壮锥柱状颈部（与肩背无缝衔接、向前上方挺起）
+  g.neck = organicLoftGeo([
+    { x: 0, y: -0.18, z:  0.14, rx: 0.94, ry: 0.92, ridge: 0.08 },
+    { x: 0, y:  0.16, z: -0.12, rx: 0.84, ry: 0.84, ridge: 0.10 },
+    { x: 0, y:  0.52, z: -0.36, rx: 0.74, ry: 0.75, ridge: 0.10 },
+    { x: 0, y:  0.88, z: -0.56, rx: 0.64, ry: 0.64, ridge: 0.08 },
+  ], 18, { ribAmp: 0.042, ribFreq: 9, bumpAmp: 0.032, bumpSeed: 4.2, uvU: 2.5, uvV: 2 });
+
+  g.neck2 = organicLoftGeo([
+    { x: 0, y: -0.12, z:  0.08, rx: 0.65, ry: 0.64 },
+    { x: 0, y:  0.14, z: -0.12, rx: 0.58, ry: 0.56 },
+    { x: 0, y:  0.32, z: -0.28, rx: 0.52, ry: 0.48 },
+  ], 16, { ribAmp: 0.038, ribFreq: 5, bumpAmp: 0.028, bumpSeed: 5.0, uvU: 2, uvV: 1.2 });
+
+  // 3) 哥斯拉猛兽头骨（宽颊平顶、怒眉压眼、厚实咬肌、鳄吻鼻脊，朝 -Z）
+  g.headUpper = organicLoftGeo([
+    { x: 0, y:  0.10, z:  0.28, rx: 0.58, ry: 0.40, ridge: 0.10 },
+    { x: 0, y:  0.12, z: -0.06, rx: 0.72, ry: 0.42, ridge: 0.12 },
+    { x: 0, y:  0.07, z: -0.40, rx: 0.60, ry: 0.34, ridge: 0.06 },
+    { x: 0, y:  0.02, z: -0.74, rx: 0.46, ry: 0.25, ridge: 0.04 },
+    { x: 0, y:  0.00, z: -1.00, rx: 0.35, ry: 0.19 },
+    { x: 0, y: -0.02, z: -1.14, rx: 0.22, ry: 0.13 },
+  ], 18, { belly: 0.55, bumpAmp: 0.040, bumpSeed: 6.1, uvU: 2, uvV: 2, capEndLen: 0.09 });
+
+  // 怒眉骨棱（正面图极有威慑力的倒八字厚重眉脊，构成眼眶上方轮廓）
+  g.brow = organicLoftGeo([
+    { x: 0, y:  0.04, z:  0.24, rx: 0.16, ry: 0.14 },
+    { x: 0, y:  0.06, z: -0.06, rx: 0.20, ry: 0.16 },
+    { x: 0, y: -0.05, z: -0.36, rx: 0.14, ry: 0.12 },
+  ], 10, { bumpAmp: 0.045, bumpSeed: 7.2 });
+
+  // 膝盖骨甲（平滑衔接粗大腿与小腿，消除关节折缝）
+  g.kneeCap = organicLoftGeo([
+    { x: 0, y:  0.34, z: -0.04, rx: 0.54, ry: 0.46 },
+    { x: 0, y:  0.04, z: -0.14, rx: 0.62, ry: 0.54 },
+    { x: 0, y: -0.26, z:  0.00, rx: 0.52, ry: 0.44 },
+  ], 14, { refUp: [0, 0, -1], ribAmp: 0.05, ribFreq: 6, bumpAmp: 0.036, bumpSeed: 10.9 });
+
+  // 头顶后侧双耳棘（正面图头部两侧标志性小耳角）
+  g.earHorn = makeCurvedClawGeo(0.095, 0.30, -0.08);
+
+  // 4) 下颚与舌头（朝 -Z 延伸，绕 X 负转张嘴咆哮）
+  g.jaw = organicLoftGeo([
+    { x: 0, y: -0.02, z:  0.10, rx: 0.52, ry: 0.22 },
+    { x: 0, y: -0.06, z: -0.22, rx: 0.48, ry: 0.22 },
+    { x: 0, y: -0.08, z: -0.60, rx: 0.40, ry: 0.18 },
+    { x: 0, y: -0.06, z: -0.92, rx: 0.30, ry: 0.15 },
+    { x: 0, y: -0.04, z: -1.08, rx: 0.20, ry: 0.11 },
+  ], 14, { belly: 0.38, bumpAmp: 0.034, bumpSeed: 8.3, uvU: 2, uvV: 1.5, capEndLen: 0.07 });
+
+  g.tongue = organicLoftGeo([
+    { x: 0, y: 0.02, z: -0.08, rx: 0.26, ry: 0.10 },
+    { x: 0, y: 0.05, z: -0.44, rx: 0.24, ry: 0.09 },
+    { x: 0, y: 0.03, z: -0.78, rx: 0.16, ry: 0.06 },
+  ], 10, { capEndLen: 0.05 });
+
+  g.palate = new THREE.BoxGeometry(0.58, 0.10, 0.84); g.palate.userData.shared = true;
+  g.tooth = new THREE.ConeGeometry(0.038, 0.16, 6); g.tooth.userData.shared = true;
+  g.fang  = new THREE.ConeGeometry(0.048, 0.21, 6); g.fang.userData.shared = true;
+  g.eyeBall = new THREE.SphereGeometry(0.095, 12, 10); g.eyeBall.userData.shared = true;
+  g.nostril = new THREE.SphereGeometry(0.085, 8, 6); g.nostril.userData.shared = true;
+  g.throatCore = new THREE.SphereGeometry(0.24, 12, 10); g.throatCore.userData.shared = true;
+
+  // 5) 三类传奇哥斯拉珊瑚枫叶背鳍（主脊巨峰、侧排副脊、颈尾小棘）
+  g.finCrown = makeDorsalFinGeo('crown');
+  g.finFlank = makeDorsalFinGeo('flank');
+  g.finTail  = makeDorsalFinGeo('tail');
+  g.finVein  = makeDorsalFinGeo('tail');
+
+  // 6) 巨型横褶粗大腿（传奇哥斯拉最标志的"象腿式粗壮股四头肌"，顺滑衔接髋部与膝盖）
+  g.thighL = organicLoftGeo([
+    { x:  0.14, y:  0.38, z:  0.12, rx: 0.88, ry: 1.04 },
+    { x: -0.14, y: -0.14, z: -0.06, rx: 0.96, ry: 1.18 },
+    { x: -0.18, y: -0.68, z: -0.24, rx: 0.86, ry: 1.00 },
+    { x: -0.10, y: -1.20, z: -0.42, rx: 0.68, ry: 0.74 },
+  ], 18, { refUp: [0, 0, -1], ribAmp: 0.052, ribFreq: 13, bumpAmp: 0.038, bumpSeed: 9.1, uvU: 2.5, uvV: 2.5 });
+  g.thighR = organicLoftGeo([
+    { x: -0.14, y:  0.38, z:  0.12, rx: 0.88, ry: 1.04 },
+    { x:  0.14, y: -0.14, z: -0.06, rx: 0.96, ry: 1.18 },
+    { x:  0.18, y: -0.68, z: -0.24, rx: 0.86, ry: 1.00 },
+    { x:  0.10, y: -1.20, z: -0.42, rx: 0.68, ry: 0.74 },
+  ], 18, { refUp: [0, 0, -1], ribAmp: 0.052, ribFreq: 13, bumpAmp: 0.038, bumpSeed: 9.2, uvU: 2.5, uvV: 2.5 });
+
+  // 粗柱状小腿/胫部（上端略包覆膝关节消除接缝）
+  g.shin = organicLoftGeo([
+    { x: 0, y:  0.22, z: -0.06, rx: 0.68, ry: 0.74 },
+    { x: 0, y: -0.24, z:  0.08, rx: 0.64, ry: 0.70 },
+    { x: 0, y: -0.64, z:  0.22, rx: 0.56, ry: 0.60 },
+    { x: 0, y: -1.02, z:  0.32, rx: 0.50, ry: 0.54 },
+  ], 16, { refUp: [0, 0, -1], ribAmp: 0.042, ribFreq: 10, bumpAmp: 0.034, bumpSeed: 10.4, uvU: 2, uvV: 2 });
+
+  // 宽厚恐龙足底 + 粗壮前伸四趾 + 弯曲巨型骨爪
+  g.footPad = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.46, rx: 0.54, ry: 0.30 },
+    { x: 0, y: -0.02, z:  0.04, rx: 0.68, ry: 0.32 },
+    { x: 0, y: -0.04, z: -0.42, rx: 0.72, ry: 0.28 },
+  ], 14, { belly: 0.75, bumpAmp: 0.03, bumpSeed: 11.2, uvU: 2, uvV: 2 });
+
+  g.toe = organicLoftGeo([
+    { x: 0, y:  0.02, z:  0.04, rx: 0.22, ry: 0.19 },
+    { x: 0, y: -0.02, z: -0.34, rx: 0.19, ry: 0.16 },
+    { x: 0, y: -0.04, z: -0.68, rx: 0.15, ry: 0.13 },
+  ], 10, { belly: 0.5, ribAmp: 0.06, ribFreq: 5, bumpAmp: 0.025, bumpSeed: 11.8 });
+
+  g.footClaw = makeCurvedClawGeo(0.12, 0.42, 0.16);
+
+  // 7) 强健鳞甲前肢（三角肌上臂 + 屈肘前臂 + 四爪猛兽掌）
+  g.upperArm = organicLoftGeo([
+    { x: 0, y:  0.14, z:  0.06, rx: 0.44, ry: 0.46 },
+    { x: 0, y: -0.26, z: -0.08, rx: 0.38, ry: 0.40 },
+    { x: 0, y: -0.70, z: -0.22, rx: 0.32, ry: 0.34 },
+  ], 14, { refUp: [0, 0, -1], ribAmp: 0.04, ribFreq: 8, bumpAmp: 0.034, bumpSeed: 12.1, uvU: 2, uvV: 2 });
+
+  g.foreArm = organicLoftGeo([
+    { x: 0, y:  0.08, z:  0.06, rx: 0.32, ry: 0.32 },
+    { x: 0, y: -0.14, z: -0.30, rx: 0.28, ry: 0.28 },
+    { x: 0, y: -0.30, z: -0.70, rx: 0.24, ry: 0.22 },
+  ], 12, { ribAmp: 0.045, ribFreq: 7, bumpAmp: 0.032, bumpSeed: 12.8, uvU: 2, uvV: 2 });
+
+  g.palm = organicLoftGeo([
+    { x: 0, y:  0.00, z:  0.04, rx: 0.24, ry: 0.16 },
+    { x: 0, y: -0.04, z: -0.22, rx: 0.26, ry: 0.14 },
+  ], 10, { belly: 0.4, bumpAmp: 0.03, bumpSeed: 13.3 });
+
+  g.handClaw = makeCurvedClawGeo(0.065, 0.34, 0.16);
+
+  // 8) 七段式长鞭巨尾（沿 +Z 渐细，段间重叠无缝）
+  g.tailSegs = [];
+  const tRadii = [
+    [0.92, 0.88, 0.76, 0.74, 1.15],
+    [0.78, 0.75, 0.64, 0.62, 1.12],
+    [0.65, 0.62, 0.52, 0.50, 1.06],
+    [0.53, 0.50, 0.41, 0.39, 1.00],
+    [0.42, 0.39, 0.31, 0.30, 0.94],
+    [0.32, 0.30, 0.22, 0.21, 0.88],
+    [0.22, 0.21, 0.10, 0.10, 0.84],
+  ];
+  for (let i = 0; i < tRadii.length; i++) {
+    const tr = tRadii[i];
+    g.tailSegs.push(organicLoftGeo([
+      { x: 0, y: 0, z: -0.18, rx: tr[0] * 0.95, ry: tr[1] * 0.95 },
+      { x: 0, y: 0, z:  tr[4] * 0.35, rx: (tr[0] + tr[2]) * 0.52, ry: (tr[1] + tr[3]) * 0.52, ridge: 0.04 },
+      { x: 0, y: 0, z:  tr[4], rx: tr[2], ry: tr[3], ridge: 0.03 },
+    ], 14, { ribAmp: 0.045, ribFreq: 7, bumpAmp: 0.034, bumpSeed: 14 + i, uvU: 2, uvV: 1.5, capEndLen: i === 6 ? 0.28 : 0.12 }));
+  }
+
+  _DINO_GEO = g;
+  return g;
+}
+
 function buildDino(M) {
+  const G = getDinoGeo();
   const group = new THREE.Group();
   const root = grp(group, 0, 0, 0);
-  const hips = grp(root, 0, 3.1, 0);
-  const torso = grp(hips, 0, 0.2, 0);
-  torso.add(rbox(2.2, 1.5, 3.6, M.chassis, 0, 0, 0));                       // 躯干
-  torso.add(rbox(2.0, 0.5, 3.0, M.plate, 0, -0.75, 0));                     // 腹甲
-  torso.add(rbox(0.5, 0.45, 2.6, M.plate, 0, 0.9, 0.2));                    // 背脊
-  torso.add(rbox(0.6, 0.6, 0.6, M.eye, 0, 0.95, 1.2));                      // 背部散热口＝弱点
-  // 脖子与头
-  const neck = grp(torso, 0, 0.55, -1.6);
-  neck.rotation.x = 0.55;
-  neck.add(rbox(0.95, 0.95, 1.5, M.chassis, 0, 0.2, -0.4));
-  const head = grp(neck, 0, 0.5, -1.1);
-  head.add(rbox(1.15, 0.9, 1.7, M.chassis, 0, 0, -0.3));                     // 头骨
-  head.add(rbox(0.9, 0.35, 1.5, M.plate, 0, 0.55, -0.2));                    // 头盖
-  head.add(rbox(0.28, 0.16, 0.5, M.eye, -0.35, 0.2, -1.05));                 // 左眼
-  head.add(rbox(0.28, 0.16, 0.5, M.eye, 0.35, 0.2, -1.05));                  // 右眼
-  const jaw = grp(head, 0, -0.42, -0.2);
-  jaw.add(rbox(1.0, 0.32, 1.6, M.plate, 0, -0.1, -0.35));                    // 下颚
-  for (let i = 0; i < 5; i++) {
-    jaw.add(rbox(0.1, 0.22, 0.1, M.metal, -0.36 + i * 0.18, 0.1, -0.9));
-    head.add(rbox(0.1, 0.22, 0.1, M.metal, -0.36 + i * 0.18, -0.32, -0.9));
-  }
-  // 肩上两门激光
-  const laserTip = new THREE.Object3D(); laserTip.position.set(0, 1.0, -2.2); torso.add(laserTip);
-  [-0.8, 0.8].forEach(function (x) {
-    const gun = grp(torso, x, 1.0, -1.2);
-    gun.add(cyl(0.22, 0.22, 1.2, 10, M.metal, 0, 0, -0.5).rotateX(Math.PI / 2));
-    gun.add(cyl(0.3, 0.24, 0.25, 10, M.eye, 0, 0, -1.1).rotateX(Math.PI / 2));
+  const hips = grp(root, 0, 2.48, 0.25);
+
+  // ── 躯干：浑厚圆润、肩宽腰紧、正面双胸肌与横褶腹甲 ──
+  const torso = grp(hips, 0, 0.05, -0.05);
+  torso.add(new THREE.Mesh(G.torso, M.chassis));
+  torso.add(new THREE.Mesh(G.belly, M.belly));
+  [-1, 1].forEach(function (sd) {
+    const pec = new THREE.Mesh(G.pec, M.chassis);
+    pec.position.set(sd * 0.54, 1.66, -1.24);
+    pec.rotation.set(-0.22, sd * 0.26, -sd * 0.10);
+    torso.add(pec);
   });
-  // 尾巴：三节，越往后越细
+
+  // ── 标志性三排珊瑚枫叶背鳍（从颈根沿拱背一路延伸到尾根，宽大枫叶轮廓、扇形放射后掠）──
+  const dorsalRow = [];
+  // [y, z, scaleH, scaleZ, rotX(正=向+Z后仰), style]
+  const backFins = [
+    [2.60, -0.34, 0.88, 0.85, 0.20, 'tail'],
+    [2.28,  0.02, 1.48, 1.32, 0.34, 'crown'],
+    [1.82,  0.36, 2.02, 1.62, 0.50, 'crown'],
+    [1.28,  0.66, 2.12, 1.68, 0.66, 'crown'],
+    [0.72,  0.94, 1.76, 1.44, 0.84, 'crown'],
+    [0.20,  1.16, 1.34, 1.18, 0.98, 'crown'],
+    [-0.22, 1.32, 0.98, 0.92, 1.12, 'flank'],
+  ];
+  backFins.forEach(function (f, idx) {
+    // 主排巨型珊瑚骨板
+    const fin = new THREE.Mesh(f[5] === 'crown' ? G.finCrown : f[5] === 'flank' ? G.finFlank : G.finTail, M.plate);
+    fin.position.set(0, f[0], f[1]);
+    fin.scale.set(1.0 + f[2] * 0.24, f[2], f[3]);
+    fin.rotation.x = f[4];
+    torso.add(fin);
+
+    // 嵌于主排骨板核心的原子能发光脊脉（蓄力吐息时由尾到头点亮蓝光，略微露锋于骨槽）
+    const vein = new THREE.Mesh(G.finVein, M.dorsalGlow);
+    vein.position.set(0, f[0] + 0.04, f[1] + 0.02);
+    vein.scale.set(1.22, f[2] * 0.62, f[3] * 0.72);
+    vein.rotation.x = f[4];
+    torso.add(vein);
+    dorsalRow.push(vein);
+
+    // 左右副排锯齿骨板（营造参考图立体丛生感）
+    if (idx >= 1) {
+      [-1, 1].forEach(function (sd) {
+        const sfin = new THREE.Mesh(G.finFlank, M.plate);
+        const spread = 0.42 + Math.min(0.26, f[2] * 0.12);
+        sfin.position.set(sd * spread, f[0] - 0.14, f[1] + 0.08);
+        sfin.scale.set(0.92, f[2] * 0.68, f[3] * 0.74);
+        sfin.rotation.set(f[4] + 0.06, -sd * 0.18, -sd * 0.38);
+        torso.add(sfin);
+      });
+    }
+  });
+  // 背脊正中的高能弱点核心（玩家绕后攻击的视觉目标，融入背鳍能量槽）
+  const weak = new THREE.Mesh(G.finVein, M.dorsalGlow);
+  weak.position.set(0, 1.48, 0.58);
+  weak.scale.set(1.75, 1.15, 1.15);
+  weak.rotation.x = 0.64;
+  torso.add(weak);
+
+  // ── 粗壮肌肉颈部（从肩背平滑前上伸出，带侧鳃褶与颈棘）──
+  const neck = grp(torso, 0, 2.38, -1.00);
+  neck.add(new THREE.Mesh(G.neck, M.chassis));
+  // 颈侧标志性三道鳃褶脊
+  [-1, 1].forEach(function (sd) {
+    for (let gi = 0; gi < 3; gi++) {
+      const gill = rbox(0.14, 0.42 - gi * 0.05, 0.08, M.belly, sd * (0.76 - gi * 0.07), 0.16 + gi * 0.24, -0.06 - gi * 0.18);
+      gill.rotation.set(0.35, sd * 0.25, -sd * 0.22);
+      neck.add(gill);
+    }
+  });
+  // 颈背过渡小背鳍
+  [[0.22, 0.48, 0.68], [0.58, 0.24, 0.54], [0.88, 0.02, 0.42]].forEach(function (nf) {
+    const fin = new THREE.Mesh(G.finTail, M.plate);
+    fin.position.set(0, nf[0], nf[1]);
+    fin.scale.set(0.85, nf[2], nf[2] * 0.95);
+    fin.rotation.x = 0.30;
+    neck.add(fin);
+    const vein = new THREE.Mesh(G.finVein, M.dorsalGlow);
+    vein.position.set(0, nf[0] + 0.02, nf[1] + 0.02);
+    vein.scale.set(0.95, nf[2] * 0.58, nf[2] * 0.62);
+    vein.rotation.x = 0.30;
+    neck.add(vein);
+    dorsalRow.push(vein);
+  });
+
+  const neck2 = grp(neck, 0, 0.84, -0.54);
+  neck2.add(new THREE.Mesh(G.neck2, M.chassis));
+
+  // ── 咆哮猛兽头颅（朝 -Z，怒目粗眉、鳄吻鼻脊、深红口腔、交错尖牙）──
+  const head = grp(neck2, 0, 0.26, -0.24);
+  head.add(new THREE.Mesh(G.headUpper, M.chassis));
+  // 口腔上腭
+  const palate = new THREE.Mesh(G.palate, M.mouth);
+  palate.position.set(0, -0.13, -0.58);
+  head.add(palate);
+
+  // 双侧：倒八字粗眉骨、外露发光琥珀怒眼、后脑小耳角、鼻孔隆起
+  [-1, 1].forEach(function (sd) {
+    const brow = new THREE.Mesh(G.brow, M.chassis);
+    brow.position.set(sd * 0.38, 0.28, -0.36);
+    brow.rotation.set(0.24, sd * 0.22, -sd * 0.44);
+    head.add(brow);
+
+    // 清晰可见的发光琥珀怒眼（倒八字压眉，正面与侧颜均凶狠凌厉）
+    const eye = new THREE.Mesh(G.eyeBall, M.eye);
+    eye.position.set(sd * 0.44, 0.14, -0.46);
+    eye.scale.set(1.05, 0.62, 1.30);
+    eye.rotation.set(0.06, -sd * 0.24, -sd * 0.34);
+    head.add(eye);
+
+    const horn = new THREE.Mesh(G.earHorn, M.plate);
+    horn.position.set(sd * 0.48, 0.36, 0.14);
+    horn.rotation.set(0.42, Math.PI + sd * 0.44, -sd * 0.42);
+    head.add(horn);
+
+    const nos = new THREE.Mesh(G.nostril, M.chassis);
+    nos.position.set(sd * 0.16, 0.08, -1.02);
+    nos.scale.set(0.92, 0.72, 1.25);
+    head.add(nos);
+  });
+
+  // 上颌弧形排列的锋利犬牙与锯齿牙
+  for (let ti = 0; ti < 10; ti++) {
+    const a = (ti / 9 - 0.5) * Math.PI * 0.88;
+    const isFang = ti === 2 || ti === 3 || ti === 6 || ti === 7;
+    const tooth = new THREE.Mesh(isFang ? G.fang : G.tooth, M.tooth);
+    tooth.position.set(Math.sin(a) * 0.32, isFang ? -0.20 : -0.18, -0.50 - Math.cos(a) * 0.54);
+    tooth.rotation.x = Math.PI;  // 牙尖朝下
+    head.add(tooth);
+  }
+
+  // 下颚（枢轴在后下方，绕 X 负转时前端向 -Y 张开咆哮）
+  const jaw = grp(head, 0, -0.19, -0.08);
+  jaw.add(new THREE.Mesh(G.jaw, M.chassis));
+  const tongue = new THREE.Mesh(G.tongue, M.mouth);
+  tongue.position.set(0, 0.04, -0.08);
+  jaw.add(tongue);
+  for (let ti = 0; ti < 8; ti++) {
+    const a = (ti / 7 - 0.5) * Math.PI * 0.82;
+    const isFang = ti === 2 || ti === 5;
+    const tooth = new THREE.Mesh(isFang ? G.fang : G.tooth, M.tooth);
+    tooth.position.set(Math.sin(a) * 0.27, isFang ? 0.10 : 0.08, -0.45 - Math.cos(a) * 0.50);
+    jaw.add(tooth);
+  }
+  jaw.rotation.x = -0.34;                                    // 默认张口咆哮
+
+  // 原子吐息发射点与喉部能量核（正对 -Z 口腔深处）
+  const laserTip = new THREE.Object3D(); laserTip.position.set(0, -0.14, -1.14); head.add(laserTip);
+  const throat = new THREE.Mesh(G.throatCore, M.dorsalGlow);
+  throat.position.set(0, -0.15, -0.38);
+  head.add(throat);
+  dorsalRow.push(throat);
+
+  // ── 巨型象柱式后腿（粗壮外扩横褶大腿 + 强健小腿 + 宽大四趾骨爪平踏地面 y=0）──
+  function makeLeg(side) {
+    const hip = grp(hips, side * 1.00, -0.04, 0.12);
+    hip.add(new THREE.Mesh(side < 0 ? G.thighL : G.thighR, M.chassis));
+
+    const knee = grp(hip, side * 0.10, -1.18, -0.42);
+    knee.add(new THREE.Mesh(G.shin, M.chassis));
+    knee.add(new THREE.Mesh(G.kneeCap, M.chassis));
+
+    const ankle = grp(knee, 0, -0.97, 0.32);
+    const foot = grp(ankle, 0, -0.06, -0.08);
+    foot.add(new THREE.Mesh(G.footPad, M.chassis));
+
+    // 四根强壮前伸脚趾 + 弯曲骨金色巨爪（脚底齐平 y=0）
+    [-0.46, -0.15, 0.16, 0.46].forEach(function (ang, k) {
+      const outer = (k === 0 || k === 3);
+      const toeG = grp(foot, Math.sin(ang) * 0.42, -0.06, -0.36 - (outer ? 0.0 : 0.12));
+      toeG.rotation.y = -ang * 0.72;
+      const tm = new THREE.Mesh(G.toe, M.belly);
+      tm.scale.set(outer ? 0.85 : 1.0, outer ? 0.85 : 1.0, outer ? 0.82 : 1.05);
+      toeG.add(tm);
+      const claw = new THREE.Mesh(G.footClaw, M.claw);
+      claw.position.set(0, -0.02, outer ? -0.54 : -0.68);
+      claw.scale.setScalar(outer ? 0.86 : 1.05);
+      toeG.add(claw);
+    });
+    return { hip: hip, knee: knee, ankle: ankle, foot: foot };
+  }
+  const legL = makeLeg(-1), legR = makeLeg(1);
+
+  // ── 肌肉前肢（宽肩高挂、屈肘内收于胸前、四指张开向内扑抓，呼应正面参考图 #1/#2）──
+  function makeArm(side) {
+    const shoulder = grp(torso, side * 1.32, 1.88, -0.60);
+    const uArm = new THREE.Mesh(G.upperArm, M.chassis);
+    uArm.rotation.set(0.14, 0, side * 0.24);
+    shoulder.add(uArm);
+
+    const elbow = grp(shoulder, side * 0.24, -0.64, -0.24);
+    elbow.rotation.set(0.36, -side * 0.42, 0);
+    elbow.add(new THREE.Mesh(G.foreArm, M.chassis));
+
+    const hand = grp(elbow, 0, -0.28, -0.68);
+    hand.rotation.set(0.18, -side * 0.15, -side * 0.55);
+    hand.add(new THREE.Mesh(G.palm, M.chassis));
+    // 四根张开弯曲利爪（拇指朝内 + 三指前下方展开，呼应正面参考图）
+    [
+      [-side * 0.22, -0.04, -0.08,  side * 0.68, 0.16, 0.90],
+      [-side * 0.08, -0.01, -0.22,  side * 0.22, 0.08, 1.04],
+      [ side * 0.08, -0.01, -0.24, -side * 0.10, 0.06, 1.06],
+      [ side * 0.22, -0.03, -0.18, -side * 0.38, 0.14, 0.92],
+    ].forEach(function (c) {
+      const cl = new THREE.Mesh(G.handClaw, M.claw);
+      cl.position.set(c[0], c[1], c[2]);
+      cl.rotation.set(c[4], c[3], 0);
+      cl.scale.setScalar(c[5]);
+      hand.add(cl);
+    });
+    return { shoulder: shoulder, elbow: elbow, hand: hand };
+  }
+  const armL = makeArm(-1), armR = makeArm(1);
+
+  // ── 长而强健的七段式弧尾（从臀后低垂过渡，中后段优雅上扬成 S 弧，全程连绵背棘）──
   const tail = [];
-  let parent = grp(torso, 0, -0.1, 2.0);
-  for (let i = 0; i < 3; i++) {
-    const seg = grp(parent, 0, 0, 1.1);
-    const s = 1 - i * 0.25;
-    seg.add(rbox(0.9 * s, 0.8 * s, 1.3, M.chassis, 0, 0, 0.6));
-    seg.add(rbox(0.3, 0.3, 0.9, M.plate, 0, 0.4 * s, 0.6));
+  let parent = grp(hips, 0, -0.34, 0.90);
+  const segLen = [1.06, 1.02, 0.98, 0.92, 0.86, 0.80, 0.74];
+  // 正 rotX 让 +Z 往下压，负 rotX 让 +Z 往上翘 → 先低沉贴地后优雅上扬（参考图 #3 经典尾弧）
+  const segPitch = [0.38, 0.14, -0.12, -0.24, -0.24, -0.10, 0.06];
+  const finSc = [0.88, 0.76, 0.64, 0.52, 0.42, 0.32, 0.22];
+  for (let i2 = 0; i2 < 7; i2++) {
+    const seg = grp(parent, 0, 0, i2 === 0 ? 0 : segLen[i2 - 1]);
+    seg.rotation.x = segPitch[i2];
+    seg.userData.baseRotX = segPitch[i2];
+    seg.add(new THREE.Mesh(G.tailSegs[i2], M.chassis));
+    // 每段尾背都有主排锯齿背鳍延续
+    const tf = new THREE.Mesh(G.finTail, M.plate);
+    const rTop = 0.84 - i2 * 0.10;
+    tf.position.set(0, rTop * 0.78, segLen[i2] * 0.45);
+    tf.scale.set(0.85 - i2 * 0.07, finSc[i2], finSc[i2] * 1.15);
+    tf.rotation.x = 0.55;
+    seg.add(tf);
+    if (i2 < 4) {
+      [-1, 1].forEach(function (sd) {
+        const sf = new THREE.Mesh(G.finTail, M.plate);
+        sf.position.set(sd * (0.34 - i2 * 0.05), rTop * 0.62, segLen[i2] * 0.52);
+        sf.scale.set(0.6, finSc[i2] * 0.55, finSc[i2] * 0.7);
+        sf.rotation.set(0.55, -sd * 0.15, -sd * 0.42);
+        seg.add(sf);
+      });
+    }
     tail.push(seg);
     parent = seg;
   }
-  // 腿
-  function makeLeg(side) {
-    const hip = grp(hips, side * 1.1, -0.2, 0.3);
-    hip.add(rbox(0.95, 1.9, 1.2, M.chassis, 0, -0.9, 0));
-    hip.add(rbox(1.0, 0.4, 1.3, M.plate, 0, -1.7, 0));
-    const knee = grp(hip, 0, -1.9, 0);
-    knee.add(rbox(0.8, 1.5, 0.95, M.plate, 0, -0.7, 0));
-    const foot = grp(knee, 0, -1.5, 0);
-    foot.add(rbox(1.1, 0.4, 1.9, M.chassis, 0, -0.05, 0.3));
-    return { hip: hip, knee: knee, foot: foot };
-  }
-  const legL = makeLeg(-1), legR = makeLeg(1);
-  // 小前肢
-  function makeArm(side) {
-    const shoulder = grp(torso, side * 1.0, 0.3, -1.2);
-    shoulder.add(rbox(0.4, 0.9, 0.45, M.chassis, 0, -0.45, 0));
-    const elbow = grp(shoulder, 0, -0.9, 0);
-    elbow.add(rbox(0.32, 0.7, 0.4, M.plate, 0, -0.35, 0));
-    return { shoulder: shoulder, elbow: elbow };
-  }
-  const armL = makeArm(-1), armR = makeArm(1);
+
   group.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
-  return { group: group, root: root, hips: hips, torso: torso, neck: neck, head: head, jaw: jaw,
-    legL: legL, legR: legR, armL: armL, armR: armR, tail: tail, laserTip: laserTip };
+  return {
+    group: group, root: root, hips: hips, torso: torso, neck: neck, neck2: neck2, head: head, jaw: jaw,
+    legL: legL, legR: legR, armL: armL, armR: armR, tail: tail, laserTip: laserTip, dorsal: dorsalRow,
+  };
 }
 
 function buildEnemyModel(M, variant) {
@@ -2038,70 +3038,94 @@ function buildEnemyModel(M, variant) {
     rig.torso.add(cyl(0.085, 0.085, 0.26, 10, M.metal, 0, 0.30, -0.165).rotateX(Math.PI / 2));
     rig.torso.add(rbox(0.07, 0.05, 0.03, M.lamp, 0, 0.45, -0.16));
   } else if (variant === 'summoner') {
-    // 召唤兵：长袍盖住腿、兜帽、双手悬着一颗紫球，背后浮着两圈符环
-    rig.torso.add(rbox(0.44, 0.70, 0.26, M.robe, 0, 0.05, 0));
-    const hood = hmesh(HUMAN_GEO.hair, M.robe, 0, 0.15, 0.02);
-    hood.scale.set(1.2, 1.18, 1.2); hood.rotation.x = 0.2; rig.head.add(hood);
-    rig.armR.hand.add(new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), M.orb));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.012, 6, 24), M.orb);
+    // 召唤兵：飘逸锥形法袍、兜帽、右手悬着紫球、背后浮着能量符环
+    const robe = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.30, 0.72, 16), M.robe);
+    robe.position.set(0, 0.02, 0);
+    rig.torso.add(robe);
+    const hood = hmesh(HUMAN_GEO.hair, M.robe, 0, 0.165, 0.02);
+    hood.scale.set(1.22, 1.18, 1.22); hood.rotation.x = 0.2; rig.head.add(hood);
+    rig.armR.hand.add(new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), M.orb));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.014, 8, 28), M.orb);
     ring.position.set(0, 0.5, 0.3); ring.rotation.x = 0.4;
     rig.torso.add(ring);
     rig.summonRing = ring;
   } else if (variant === 'elite') {
-    // 金色精英：全身镀金肩甲护腿，端一把重枪，外圈一层淡金护盾泡泡（护盾打空时消失）
+    // 金色精英：实心弧面镀金重肩甲/护腿/削肩重胸甲，端重枪，淡金护盾泡泡
     [-1, 1].forEach(function (sd) {
       const arm = sd < 0 ? armL : armR, leg = sd < 0 ? rig.legL : rig.legR;
-      arm.shoulder.add(rbox(0.28, 0.16, 0.32, M.plate, 0.03 * sd, 0.12, 0));
-      arm.shoulder.add(rbox(0.24, 0.05, 0.28, M.shieldTrim, 0.02 * sd, 0.20, 0));
-      leg.hip.add(rbox(0.17, 0.32, 0.11, M.plate, 0, -0.20, -0.09));
+      const p1 = hmesh(HUMAN_GEO.heavyPauldron, M.plate, 0.034 * sd, 0.016, 0);
+      p1.scale.set(sd * 1.12, 1.05, 1.12);
+      arm.shoulder.add(p1);
+      const p2 = hmesh(HUMAN_GEO.pauldron, M.shieldTrim, 0.040 * sd, 0.048, 0);
+      p2.scale.set(sd * 0.92, 0.62, 0.92);
+      arm.shoulder.add(p2);
+      leg.hip.add(hmesh(HUMAN_GEO.thighPlate, M.plate, 0, -0.20, 0));
     });
-    rig.torso.add(rbox(0.52, 0.38, 0.06, M.plate, 0, 0.38, -0.15));
-    rig.torso.add(rbox(0.46, 0.04, 0.07, M.shieldTrim, 0, 0.52, -0.15));
+    const cp = hmesh(HUMAN_GEO.vestPlate, M.plate, 0, 0.35, -0.156);
+    cp.scale.set(1.18, 1.08, 1.22);
+    rig.torso.add(cp);
+    rig.torso.add(rbox(0.30, 0.028, 0.022, M.shieldTrim, 0, 0.46, -0.180));
     cannonMuzzle = buildRifle(M, armR.hand);
-    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12), new THREE.MeshBasicMaterial({
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 18, 14), new THREE.MeshBasicMaterial({
       color: 0xffe066, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     bubble.position.y = 1.0; bubble.scale.set(1, 1.25, 1);
     rig.group.add(bubble);
     rig.shieldBubble = bubble;
   } else if (variant === 'shield') {
-    // 盾兵：左臂举一面大塔盾（正面挡子弹），右手短棍，头盔加宽，肩甲加厚
+    // 盾兵：左臂举弧面防爆塔盾，右手战术电棍，双侧实心弧面重肩甲与护腿
     const shield = grp(rig.armL.hand, 0, -0.06, -0.02);
-    shield.add(rbox(0.62, 0.92, 0.06, M.shield, 0, -0.16, 0));
-    shield.add(rbox(0.56, 0.06, 0.07, M.shieldTrim, 0, 0.12, -0.01));
-    shield.add(rbox(0.56, 0.06, 0.07, M.shieldTrim, 0, -0.44, -0.01));
-    shield.add(rbox(0.07, 0.80, 0.07, M.shieldTrim, 0, -0.16, -0.01));
+    const sGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.96, 14, 1, true, Math.PI * 0.80, Math.PI * 0.40);
+    const sBody = new THREE.Mesh(sGeo, M.shield);
+    sBody.position.set(0, -0.16, 0.64);
+    sBody.material.side = THREE.DoubleSide;
+    shield.add(sBody);
+    shield.add(rbox(0.42, 0.055, 0.036, M.shieldTrim, 0, 0.14, -0.05));
+    shield.add(rbox(0.42, 0.045, 0.036, M.shieldTrim, 0, -0.44, -0.05));
+    shield.add(rbox(0.055, 0.76, 0.036, M.shieldTrim, 0, -0.16, -0.05));
     shield.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
     rig.shield = shield;
     const club = grp(armR.hand, 0, -0.04, 0);
-    club.add(rbox(0.05, 0.16, 0.05, M.dark, 0, -0.05, 0));
-    club.add(rbox(0.10, 0.34, 0.10, M.metal, 0, -0.26, 0));
-    [-1, 1].forEach(function (sd) { rig.armL.shoulder.add(rbox(0.26, 0.14, 0.28, M.plate, 0.03 * sd, 0.12, 0)); });
-    rig.legL.hip.add(rbox(0.16, 0.30, 0.10, M.plate, 0, -0.20, -0.085));
-    rig.legR.hip.add(rbox(0.16, 0.30, 0.10, M.plate, 0, -0.20, -0.085));
+    club.add(cyl(0.024, 0.026, 0.16, 10, M.dark, 0, -0.05, 0));
+    club.add(cyl(0.044, 0.036, 0.36, 12, M.metal, 0, -0.28, 0));
+    [-1, 1].forEach(function (sd) {
+      const arm = sd < 0 ? armL : armR, leg = sd < 0 ? rig.legL : rig.legR;
+      const p = hmesh(HUMAN_GEO.heavyPauldron, M.plate, 0.032 * sd, 0.015, 0);
+      p.scale.x = sd;
+      arm.shoulder.add(p);
+      leg.hip.add(hmesh(HUMAN_GEO.thighPlate, M.plate, 0, -0.20, 0));
+    });
   } else if (variant === 'flamer') {
     // 喷火兵：背后两桶黄色燃油（带警示环）、右手喷管、一根软管
     const pack = grp(rig.torso, 0, 0.30, 0.20);
     [-0.10, 0.10].forEach(function (x) {
-      pack.add(cyl(0.075, 0.075, 0.44, 10, M.tank, x, 0.02, 0));
-      pack.add(cyl(0.078, 0.078, 0.05, 10, M.belt, x, 0.02, 0));
+      pack.add(cyl(0.075, 0.075, 0.44, 12, M.tank, x, 0.02, 0));
+      pack.add(cyl(0.078, 0.078, 0.05, 12, M.belt, x, 0.02, 0));
+      pack.add(hmesh(HUMAN_GEO.joint, M.dark, x, 0.24, 0));
     });
     const gun = grp(armR.hand, 0, -0.04, -0.02);          // 喷管：顺着手臂方向
-    gun.add(cyl(0.03, 0.03, 0.50, 8, M.nozzle, 0, -0.22, 0));
-    gun.add(cyl(0.045, 0.03, 0.08, 8, M.nozzle, 0, -0.49, 0));    // 喇叭口
+    gun.add(cyl(0.03, 0.03, 0.50, 10, M.nozzle, 0, -0.22, 0));
+    gun.add(cyl(0.048, 0.03, 0.08, 10, M.nozzle, 0, -0.49, 0));    // 喇叭口
     gun.add(rbox(0.04, 0.10, 0.05, M.dark, 0, -0.10, 0.05));      // 握把
-    gun.add(rbox(0.018, 0.018, 0.34, M.dark, 0.03, 0.02, 0.14).rotateX(0.9));   // 软管
+    gun.add(cyl(0.012, 0.012, 0.34, 6, M.dark, 0.03, 0.02, 0.14).rotateX(0.9));   // 软管
     cannonMuzzle = new THREE.Object3D(); cannonMuzzle.position.set(0, -0.54, 0); gun.add(cannonMuzzle);
     gun.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
   } else if (variant === 'boss') {
-    // 重装督军：厚甲、大肩甲、护腿、加宽胸板，端一把放大的机枪，背后散热口发红光（弱点）
+    // 重装督军：实心厚重防爆肩甲、加厚削肩重胸甲、高护领、护腿、放大重机枪，背后散热能量核心（弱点）
     [-1, 1].forEach(function (sd) {
       const arm = sd < 0 ? armL : armR, leg = sd < 0 ? rig.legL : rig.legR;
-      arm.shoulder.add(rbox(0.24, 0.13, 0.27, M.plate, 0.03 * sd, 0.11, 0));
-      leg.hip.add(rbox(0.15, 0.28, 0.09, M.plate, 0, -0.20, -0.08));
+      const p = hmesh(HUMAN_GEO.heavyPauldron, M.plate, 0.036 * sd, 0.018, 0);
+      p.scale.set(sd * 1.18, 1.10, 1.18);
+      arm.shoulder.add(p);
+      leg.hip.add(hmesh(HUMAN_GEO.thighPlate, M.plate, 0, -0.20, 0));
     });
-    rig.torso.add(rbox(0.50, 0.36, 0.06, M.plate, 0, 0.38, -0.15));
-    rig.torso.add(rbox(0.12, 0.10, 0.05, M.eye, 0, 0.42, 0.19));
+    const cp = hmesh(HUMAN_GEO.vestPlate, M.plate, 0, 0.36, -0.158);
+    cp.scale.set(1.22, 1.12, 1.26);
+    rig.torso.add(cp);
+    const col = hmesh(HUMAN_GEO.collar, M.plate, 0, 0.57, 0);
+    col.scale.set(1.42, 1.25, 1.35);
+    rig.torso.add(col);
+    rig.torso.add(cyl(0.075, 0.075, 0.06, 12, M.eye, 0, 0.40, 0.23).rotateX(Math.PI / 2));
     cannonMuzzle = buildRifle(M, armR.hand);
     armR.hand.children[armR.hand.children.length - 1].scale.setScalar(1.5);
   } else {
@@ -2217,11 +3241,11 @@ function spawnEnemy(type) {
   if (dino) {
     hitboxes.length = 0;
     hitboxes.push(
-      { part: rig.torso, w: 2.3, h: 1.6, d: 3.6, y: 0.1, mul: 1 },
-      { part: rig.head, w: 1.2, h: 1.0, d: 1.8, y: 0, mul: 1.2, head: true },
-      { part: rig.torso, w: 0.7, h: 0.7, d: 0.7, y: 0.95, z: 1.2, mul: 2.4, weak: true },
-      { part: rig.legL.hip, w: 1.0, h: 2.0, d: 1.3, y: -0.9, mul: 0.6 },
-      { part: rig.legR.hip, w: 1.0, h: 2.0, d: 1.3, y: -0.9, mul: 0.6 });
+      { part: rig.torso, w: 2.6, h: 3.1, d: 2.5, y: 1.15, z: -0.15, mul: 1 },
+      { part: rig.head, w: 1.3, h: 1.0, d: 1.6, y: 0, z: -0.55, mul: 1.35, head: true },
+      { part: rig.torso, w: 1.1, h: 1.4, d: 1.1, y: 1.55, z: 0.65, mul: 2.4, weak: true },    // 背脊正中发光珊瑚骨板弱点
+      { part: rig.legL.hip, w: 1.4, h: 2.3, d: 1.6, y: -1.0, mul: 0.65 },
+      { part: rig.legR.hip, w: 1.4, h: 2.3, d: 1.6, y: -1.0, mul: 0.65 });
   }
   if (type === 'flamer') hitboxes.push({ part: rig.torso, w: 0.36, h: 0.52, d: 0.14, y: 0.36, z: 0.17, mul: 1, fuel: true });   // 背后的油罐
   // 用不可见的简单盒子做命中判定，比对几十个装甲小件做射线快得多，判定也更稳
@@ -3896,62 +4920,202 @@ const PET_LIGHT_CYAN = emissive(0x0b2a38, 0x4dd0ff, 2.2, 0.3, 0.1);
 const PET_LIGHT_AMBER = emissive(0x3a2a00, 0xffb020, 2.4, 0.3, 0.1);
 function buildDrone() {
   if (pet.group) { scene.add(pet.group); refreshDroneLook(); return; }
+  pet.rotors.length = 0;
   const MD = {
-    body: std(0x323a44, 0.45, 0.55), stripe: std(0x4dd0ff, 0.4, 0.3),
-    metal: std(0xc2ccd6, 0.3, 0.9), blade: std(0x1a1d22, 0.6, 0.2), dark: std(0x22262c, 0.5, 0.6),
-    eye: emissive(0x0b2a38, 0xffffff, 1.4, 0.3, 0.1), glow: emissive(0x0b2a38, 0x4dd0ff, 2.2, 0.3, 0.1),
+    body:   std(0x2f3742, 0.36, 0.62),
+    shell:  std(0x465160, 0.32, 0.55),
+    stripe: std(0x3bc8ff, 0.35, 0.35),
+    metal:  std(0xc8d2dc, 0.24, 0.92),
+    blade:  std(0x16191e, 0.50, 0.35),
+    dark:   std(0x1d2128, 0.48, 0.60),
+    eye:    emissive(0x0a2538, 0xd8f6ff, 2.2, 0.15, 0.15),
+    glow:   emissive(0x0b2a38, 0x4dd0ff, 2.4, 0.25, 0.10),
+    blur:   new THREE.MeshBasicMaterial({ color: 0x8adfff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
+    jet:    new THREE.MeshBasicMaterial({ color: 0x4dd0ff, transparent: true, opacity: 0.78, depthWrite: false, blending: THREE.AdditiveBlending }),
   };
+  MD.body.bumpMap = TACTICAL_BUMP; MD.body.bumpScale = 0.008;
   pet.MD = MD;
   const g = new THREE.Group();
-  // 机身：宽扁的装甲船体，前尖后平，上下都有斜面
-  const hull = rbox(0.40, 0.11, 0.46, MD.body, 0, 0, 0); hull.scale.set(1, 1, 1); g.add(hull);
-  g.add(rbox(0.34, 0.05, 0.38, MD.stripe, 0, 0.08, 0.02));         // 识别色条
-  g.add(rbox(0.42, 0.04, 0.50, MD.dark, 0, -0.05, 0));             // 底板
-  const nose = rbox(0.30, 0.09, 0.14, MD.body, 0, 0, -0.26); nose.scale.set(0.85, 1, 1); g.add(nose);
-  pet.light = rbox(0.10, 0.03, 0.10, PET_LIGHT_CYAN, 0, -0.075, 0); g.add(pet.light);
-  // 摄像头球塔
-  g.add(hmesh(new THREE.SphereGeometry(0.06, 10, 8), MD.dark, 0, 0.07, -0.17));
-  g.add(rbox(0.09, 0.05, 0.03, MD.eye, 0, 0.07, -0.21));
-  // 侧滑轨 + 翼尖小灯
+
+  // 1) 流线隐身蝠鲼机身（纯曲面放样，彻底告别方块叠加）
+  const hullGeo = organicLoftGeo([
+    { x: 0, y:  0.005, z:  0.29, rx: 0.125, ry: 0.036 },
+    { x: 0, y:  0.014, z:  0.16, rx: 0.215, ry: 0.064, ridge: 0.018 },
+    { x: 0, y:  0.016, z:  0.00, rx: 0.235, ry: 0.078, ridge: 0.022 },
+    { x: 0, y:  0.008, z: -0.15, rx: 0.185, ry: 0.066, ridge: 0.014 },
+    { x: 0, y: -0.004, z: -0.29, rx: 0.095, ry: 0.038 },
+  ], 22, { belly: 0.72, capStartLen: 0.04, capEndLen: 0.05 });
+  g.add(new THREE.Mesh(hullGeo, MD.body));
+
+  // 顶部流线装甲顶盖 + 青色光弧识别条
+  const canopyGeo = organicLoftGeo([
+    { x: 0, y: 0.045, z:  0.20, rx: 0.085, ry: 0.022 },
+    { x: 0, y: 0.072, z:  0.04, rx: 0.135, ry: 0.034 },
+    { x: 0, y: 0.062, z: -0.14, rx: 0.105, ry: 0.028 },
+    { x: 0, y: 0.036, z: -0.24, rx: 0.052, ry: 0.016 },
+  ], 18, { belly: 0.6 });
+  g.add(new THREE.Mesh(canopyGeo, MD.shell));
+
+  // 机身两侧斜掠发光能量导流线
   [-1, 1].forEach(function (sd) {
-    g.add(rbox(0.04, 0.06, 0.36, MD.metal, 0.21 * sd, 0.01, 0.02));
-    g.add(rbox(0.02, 0.02, 0.02, MD.glow, 0.225 * sd, 0.01, 0.19));
+    const stripCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sd * 0.06, 0.062, -0.22),
+      new THREE.Vector3(sd * 0.155, 0.064, -0.04),
+      new THREE.Vector3(sd * 0.145, 0.048,  0.18),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(stripCurve, 12, 0.009, 6, false), MD.glow));
+    // 两侧曲面碳纤着陆起落架滑橇
+    const skidCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sd * 0.13, -0.04, -0.18),
+      new THREE.Vector3(sd * 0.16, -0.115, -0.14),
+      new THREE.Vector3(sd * 0.16, -0.115,  0.14),
+      new THREE.Vector3(sd * 0.13, -0.04,  0.18),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(skidCurve, 14, 0.0085, 6, false), MD.dark));
   });
-  // 四个倾斜旋翼臂（外倾 12°，比直上直下好看）
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (s) {
-    const pivot = grp(g, 0.16 * s[0], 0.04, 0.16 * s[1]);
-    const arm = box(0.26, 0.025, 0.045, MD.metal, 0.11 * s[0], 0.02, 0.11 * s[1]);
-    arm.rotation.y = Math.atan2(s[1], s[0]) + 0.35 * s[0];
-    pivot.add(arm);
-    const motor = cyl(0.045, 0.05, 0.05, 8, MD.dark, 0.20 * s[0], 0.06, 0.20 * s[1]);
-    motor.rotation.z = -0.21 * s[0]; motor.rotation.x = 0.21 * s[1];
-    pivot.add(motor);
-    const rotor = cyl(0.14, 0.14, 0.012, 16, MD.blade, 0.225 * s[0], 0.10, 0.225 * s[1]);
-    rotor.rotation.z = -0.21 * s[0]; rotor.rotation.x = 0.21 * s[1];
-    rotor.castShadow = false;
-    pivot.add(rotor);
-    pet.rotors.push(rotor);
-    const tip = rbox(0.03, 0.02, 0.03, MD.glow, 0.265 * s[0], 0.10, 0.265 * s[1]);
-    pivot.add(tip);
+
+  // 2) 机头 360° 光学云台球塔（钛金镜圈 + 发光主镜头 + 底部状态指示环）
+  const gimbal = grp(g, 0, -0.022, -0.245);
+  gimbal.add(new THREE.Mesh(new THREE.SphereGeometry(0.062, 16, 12), MD.dark));
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.040, 0.008, 8, 18), MD.metal);
+  bezel.position.z = -0.050;
+  gimbal.add(bezel);
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), MD.eye);
+  lens.position.z = -0.040; lens.scale.set(1, 1, 0.55);
+  gimbal.add(lens);
+
+  // 机身底部环形状态灯（待命青蓝 / 运送掉落琥珀金）
+  const statusRing = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 8, 20), PET_LIGHT_CYAN);
+  statusRing.rotation.x = Math.PI / 2;
+  statusRing.position.set(0, -0.062, 0.02);
+  g.add(statusRing);
+  pet.light = statusRing;
+
+  // 3) 四条流线后掠机臂 + 环形涵道风扇罩 + 三叶高速旋翼 + 外缘导航光弧
+  const bladeGeo = new THREE.BoxGeometry(0.020, 0.004, 0.115);
+  bladeGeo.translate(0, 0, -0.058);
+  const ductGeo = new THREE.TorusGeometry(0.148, 0.016, 10, 28);
+  ductGeo.rotateX(Math.PI / 2);
+  const navArcGeo = new THREE.TorusGeometry(0.162, 0.007, 6, 14, Math.PI * 0.45);
+  navArcGeo.rotateX(Math.PI / 2);
+  const blurGeo = new THREE.CircleGeometry(0.132, 20);
+  blurGeo.rotateX(-Math.PI / 2);
+
+  [[1, -1], [-1, -1], [1, 1], [-1, 1]].forEach(function (s) {
+    const sx = s[0], sz = s[1];
+    const rx = 0.345 * sx, ry = 0.068, rz = 0.295 * sz;
+    // 弯曲渐变碳纤支臂
+    const armCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.15 * sx, 0.012, 0.11 * sz),
+      new THREE.Vector3(0.24 * sx, 0.032, 0.20 * sz),
+      new THREE.Vector3(rx, ry - 0.015, rz),
+    ]);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 10, 0.018, 8, false), MD.dark));
+
+    // 涵道风扇总成（略微外倾 10°，姿态灵动）
+    const pod = grp(g, rx, ry, rz);
+    pod.rotation.set(0.14 * sz, 0, -0.14 * sx);
+    pod.add(new THREE.Mesh(ductGeo, MD.body));
+    const innerLip = new THREE.Mesh(new THREE.CylinderGeometry(0.140, 0.144, 0.036, 24, 1, true), MD.metal);
+    innerLip.material.side = THREE.DoubleSide;
+    pod.add(innerLip);
+    // 三条径向电机支架
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 6), MD.dark);
+      sp.rotation.z = Math.PI / 2;
+      const ag = k * Math.PI * 2 / 3;
+      sp.rotation.y = ag;
+      sp.position.set(Math.cos(ag) * 0.07, -0.012, -Math.sin(ag) * 0.07);
+      pod.add(sp);
+    }
+    // 外圈发光导航弧
+    const nav = new THREE.Mesh(navArcGeo, MD.glow);
+    nav.rotation.y = Math.atan2(sx, sz) - Math.PI * 0.22;
+    pod.add(nav);
+
+    // 无刷电机中枢
+    pod.add(cyl(0.030, 0.036, 0.044, 12, MD.metal, 0, -0.004, 0));
+
+    // 三叶流线旋翼组（旋转时带半透明运动模糊圆盘）
+    const rotorHub = grp(pod, 0, 0.014, 0);
+    rotorHub.add(new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 8), MD.dark));
+    for (let b = 0; b < 3; b++) {
+      const bWrap = grp(rotorHub, 0, 0, 0);
+      bWrap.rotation.y = b * Math.PI * 2 / 3;
+      const bm = new THREE.Mesh(bladeGeo, MD.blade);
+      bm.rotation.z = 0.22;
+      bm.castShadow = false;
+      bWrap.add(bm);
+    }
+    const blur = new THREE.Mesh(blurGeo, MD.blur);
+    blur.position.y = 0.004; blur.castShadow = false;
+    rotorHub.add(blur);
+    pet.rotors.push(rotorHub);
   });
-  // 武装模块：机身下面挂一根双管小炮（有武装时才展开）
-  const gunPod = grp(g, 0, -0.10, -0.08);
-  [-0.05, 0.05].forEach(function (x) { gunPod.add(cyl(0.022, 0.022, 0.22, 8, MD.metal, x, 0, -0.10).rotateX(Math.PI / 2)); });
-  gunPod.add(rbox(0.16, 0.06, 0.10, MD.dark, 0, 0, -0.02));
+
+  // 4) 模块化升级外观：
+  //    a) 武装模块（Lv1 单管下挂脉冲炮 / Lv2 双侧重型电轨炮 + 侧挂安定翼）
+  const gunPod = grp(g, 0, -0.088, -0.06);
+  const singleGun = grp(gunPod, 0, 0, 0);
+  singleGun.add(cyl(0.032, 0.036, 0.15, 12, MD.dark, 0, 0.005, 0.02).rotateX(Math.PI / 2));
+  singleGun.add(cyl(0.016, 0.020, 0.26, 10, MD.metal, 0, -0.006, -0.14).rotateX(Math.PI / 2));
+  singleGun.add(cyl(0.022, 0.022, 0.035, 10, MD.glow, 0, -0.006, -0.22).rotateX(Math.PI / 2));
+
+  const dualGuns = grp(gunPod, 0, 0.01, 0.02);
+  [-1, 1].forEach(function (sd) {
+    // 两侧外展装甲炮舱 + 长管脉冲磁轨炮
+    const wgCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sd * 0.04, 0.02, 0.02),
+      new THREE.Vector3(sd * 0.14, 0.00, -0.02),
+    ]);
+    dualGuns.add(new THREE.Mesh(new THREE.TubeGeometry(wgCurve, 6, 0.016, 8, false), MD.shell));
+    dualGuns.add(cyl(0.028, 0.030, 0.16, 10, MD.dark, sd * 0.15, 0, 0.02).rotateX(Math.PI / 2));
+    dualGuns.add(cyl(0.015, 0.018, 0.28, 10, MD.metal, sd * 0.15, 0, -0.16).rotateX(Math.PI / 2));
+    dualGuns.add(cyl(0.020, 0.020, 0.04, 10, MD.glow, sd * 0.15, 0, -0.25).rotateX(Math.PI / 2));
+  });
   pet.gunBarrel = gunPod;
-  g.add(gunPod);
-  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  pet.gunSingle = singleGun;
+  pet.gunDual = dualGuns;
+
+  //    b) 速度升级模块：尾部双离子矢量喷口 + 蓝焰尾流
+  const thrusters = grp(g, 0, 0.01, 0.28);
+  [-0.08, 0.08].forEach(function (x) {
+    thrusters.add(cyl(0.024, 0.034, 0.08, 12, MD.metal, x, 0, 0.02).rotateX(Math.PI / 2));
+    const jet = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.18, 10), MD.jet);
+    jet.rotation.x = Math.PI / 2; jet.position.set(x, 0, 0.14); jet.castShadow = false;
+    thrusters.add(jet);
+  });
+  thrusters.visible = false;
+  pet.thrusters = thrusters;
+
+  //    c) 拾取半径升级模块：机背磁力扫描雷达环与流线背鳍
+  const radar = grp(g, 0, 0.10, 0.05);
+  radar.add(cyl(0.012, 0.022, 0.055, 10, MD.dark, 0, 0, 0));
+  const dish = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.010, 8, 22), MD.glow);
+  dish.rotation.x = Math.PI / 2; dish.position.y = 0.035;
+  radar.add(dish);
+  radar.visible = false;
+  pet.radar = radar;
+
+  g.traverse(function (o) { if (o.isMesh && o.material !== MD.blur && o.material !== MD.jet) o.castShadow = true; });
   pet.group = g;
   scene.add(g);
   refreshDroneLook();
 }
-// 武装等级 0/1/2：0 没炮，1 单管，2 双管；造型随等级展开
+// 无人机外观随各项升级实时展开：武装 Lv1 单管 / Lv2 双联炮，速度出离子尾喷，半径出磁力雷达环
 function refreshDroneLook() {
   if (!pet.gunBarrel) return;
-  pet.gunBarrel.children.forEach(function (c) { c.visible = pet.gunLvl > 0; });
-  if (pet.gunLvl >= 2 && pet.gunBarrel.children.length > 2) pet.gunBarrel.children[1].visible = true;
-  if (pet.gunLvl === 1 && pet.gunBarrel.children.length > 2) pet.gunBarrel.children[1].visible = false;
   pet.gunBarrel.visible = pet.gunLvl > 0;
+  if (pet.gunSingle) pet.gunSingle.visible = pet.gunLvl === 1;
+  if (pet.gunDual) pet.gunDual.visible = pet.gunLvl >= 2;
+  if (pet.thrusters) {
+    pet.thrusters.visible = pet.speedLvl > 0;
+    pet.thrusters.scale.setScalar(pet.speedLvl >= 2 ? 1.25 : 1.0);
+  }
+  if (pet.radar) {
+    pet.radar.visible = pet.radiusLvl > 0;
+    pet.radar.scale.setScalar(pet.radiusLvl >= 2 ? 1.25 : 1.0);
+  }
 }
 function removePet() {
   if (pet.group) scene.remove(pet.group);
@@ -4735,7 +5899,7 @@ const SHOP_GEAR = [
     { name: '无人机速度', desc: '飞行速度 +' + CFG.pet.speedPerLevel + ' 米/秒', max: 2,
       show: function () { return pet.owned; },
       level: function () { return pet.speedLvl; }, cost: function () { return price(80, pet.speedLvl); },
-      buy: function () { pet.speedLvl++; } },
+      buy: function () { pet.speedLvl++; refreshDroneLook(); } },
     { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波激活）', max: 2,
       show: function () { return pet.owned; },
       level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
@@ -4743,7 +5907,7 @@ const SHOP_GEAR = [
     { name: '拾取半径', desc: '拾取半径 +' + CFG.pet.radiusPerLevel + ' 米', max: 2,
       show: function () { return pet.owned; },
       level: function () { return pet.radiusLvl; }, cost: function () { return price(80, pet.radiusLvl); },
-      buy: function () { pet.radiusLvl++; } },
+      buy: function () { pet.radiusLvl++; refreshDroneLook(); } },
 ];
 function buildShop() {
   const cols = [];
@@ -5374,7 +6538,7 @@ function aimBeam(beam, from, to) {
   beam.quaternion.setFromUnitVectors(_beamZ, _beamDir);
   beam.scale.set(1, 1, len);
 }
-const LASER_MAT_FIRE = new THREE.MeshBasicMaterial({ color: 0xff7a3b, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+const LASER_MAT_FIRE = new THREE.MeshBasicMaterial({ color: 0x4de2ff, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending });
 function dinoBeam(e) {
   if (!e.beam) {
     const g = new THREE.BoxGeometry(0.5, 0.5, 1);
@@ -6194,22 +7358,50 @@ function animateEnemy(e, dt) {
   }
 
   if (e.type === 'dino') {
-    // 恐龙：走路时双腿交替、尾巴左右甩、下颚开合；激光和冲撞时压低身体
+    // 哥斯拉：沉稳双足大步踏行（脚掌贴地），七节巨尾如鞭摆动，颈头呼吸吐息，下颚张口咆哮，原子背鳍充能爆亮
     const dsp = Math.hypot(e.vel.x, e.vel.z);
     const dRun = Math.min(1, dsp / CFG.dino.chargeSpeed);
-    e.walkPhase += dt * (1.4 + dsp * 0.5);
+    const dMove = smooth01((dsp - 0.15) / 1.2);
+    e.walkPhase += dt * (1.1 + dsp * 0.42);
     const ds = Math.sin(e.walkPhase);
     const st = e.dinoState;
-    rig.legL.hip.rotation.x = ds * (0.25 + dRun * 0.5);
-    rig.legR.hip.rotation.x = -ds * (0.25 + dRun * 0.5);
-    rig.legL.knee.rotation.x = -Math.max(0, -ds) * 0.5 - 0.15;
-    rig.legR.knee.rotation.x = -Math.max(0, ds) * 0.5 - 0.15;
-    rig.hips.position.y = 3.1 + Math.abs(Math.sin(e.walkPhase * 2)) * 0.12;
-    rig.tail.forEach(function (seg, i) { seg.rotation.y = Math.sin(now * 1.6 + i * 0.7) * 0.16; });
-    rig.jaw.rotation.x = (st === 'laser' || st === 'charge') ? 0.35 : 0.05 + Math.sin(now * 2.4) * 0.04;
-    rig.neck.rotation.x = st === 'laser' ? 0.25 : st === 'chargeTele' ? 0.75 : 0.55;
-    rig.torso.rotation.x = st === 'chargeTele' ? 0.2 : st === 'charge' ? -0.15 : 0;
-    e.mats.eye.emissiveIntensity = (st === 'laser' || st === 'laserTele') ? 6 : 3;
+    const swing = (0.28 + dRun * 0.44) * dMove;
+    rig.legL.hip.rotation.x = ds * swing;
+    rig.legR.hip.rotation.x = -ds * swing;
+    rig.legL.knee.rotation.x = -Math.max(0, -ds) * swing * 0.75;
+    rig.legR.knee.rotation.x = -Math.max(0, ds) * swing * 0.75;
+    rig.legL.ankle.rotation.x = -(rig.legL.hip.rotation.x + rig.legL.knee.rotation.x) * 0.85;
+    rig.legR.ankle.rotation.x = -(rig.legR.hip.rotation.x + rig.legR.knee.rotation.x) * 0.85;
+    rig.hips.position.y = 2.48 + Math.abs(Math.sin(e.walkPhase * 2)) * 0.12 * dMove;
+    rig.hips.rotation.y = -ds * 0.05 * dMove;
+    // 七段巨尾：从根到尾尖延迟横向甩动 + 轻微呼吸起伏
+    rig.tail.forEach(function (seg, i) {
+      seg.rotation.y = Math.sin(now * (1.2 + dRun * 1.1) - i * 0.48) * (0.07 + i * 0.045 + dRun * 0.07);
+      const baseX = seg.userData.baseRotX || 0;
+      seg.rotation.x = baseX + Math.sin(now * 1.4 - i * 0.4) * 0.025;
+    });
+    // 躯干与颈头联动：负 rotX=前倾/低头，正 rotX=昂首挺胸
+    const breathe = Math.sin(now * 1.5) * 0.035;
+    let torsoBase = breathe * 0.5, neckBase = 0.04 + breathe, neck2Base = 0, headBase = -0.04;
+    if (st === 'laser' || st === 'laserTele') { torsoBase = 0.10; neckBase = 0.16; neck2Base = 0.06; headBase = 0.08; }
+    else if (st === 'chargeTele') { torsoBase = -0.22; neckBase = -0.18; neck2Base = -0.08; headBase = 0.22; }
+    else if (st === 'charge') { torsoBase = -0.30; neckBase = -0.22; neck2Base = -0.06; headBase = 0.24; }
+    rig.torso.rotation.x += (torsoBase - rig.torso.rotation.x) * Math.min(1, dt * 4);
+    rig.neck.rotation.x += (neckBase - rig.neck.rotation.x) * Math.min(1, dt * 4);
+    rig.neck2.rotation.x += (neck2Base - rig.neck2.rotation.x) * Math.min(1, dt * 4);
+    rig.head.rotation.x += (headBase - rig.head.rotation.x) * Math.min(1, dt * 4);
+    rig.head.rotation.y = Math.sin(now * 0.9) * 0.06;
+    // 下颚（朝 -Z，负 rotX=张嘴咆哮）
+    const jawOpen = (st === 'laser' || st === 'laserTele') ? -0.60 : (st === 'charge' ? -0.44 : -0.26 - Math.sin(now * 2.4) * 0.07);
+    rig.jaw.rotation.x += (jawOpen - rig.jaw.rotation.x) * Math.min(1, dt * 6);
+    // 前肢：胸前戒备微摆，冲撞时前伸猛扑
+    const armSwing = (st === 'charge') ? 0.36 : 0.06 + ds * 0.08 * dMove;
+    rig.armL.shoulder.rotation.x += (armSwing - rig.armL.shoulder.rotation.x) * Math.min(1, dt * 5);
+    rig.armR.shoulder.rotation.x += (armSwing * 0.7 - rig.armR.shoulder.rotation.x) * Math.min(1, dt * 5);
+    e.mats.eye.emissiveIntensity = (st === 'laser' || st === 'laserTele') ? 6.5 : 3.0;
+    if (e.mats.dorsalGlow) {
+      e.mats.dorsalGlow.emissiveIntensity = st === 'laser' ? 6.5 : st === 'laserTele' ? (2.2 + 3.8 * Math.abs(Math.sin(now * 14))) : (0.45 + 0.22 * Math.sin(now * 2.1));
+    }
     return;
   }
   if (flyer) {
