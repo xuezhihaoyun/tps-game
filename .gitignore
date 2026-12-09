@@ -1,0 +1,8 @@
+# 白名单：默认全部忽略，只放行要发布的文件。本地的过程文件、会话备份、笔记、编辑器配置都不会进仓库
+/*
+!/.gitignore
+!/README.md
+!/index.html
+!/vendor/
+/vendor/*
+!/vendor/three.min.js
