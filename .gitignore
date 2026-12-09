@@ -2,6 +2,8 @@
 /*
 !/.gitignore
 !/README.md
+!/CHANGELOG.md
+!/version.json
 !/index.html
 !/vendor/
 /vendor/*

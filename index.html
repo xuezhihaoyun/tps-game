@@ -127,11 +127,35 @@
     background: radial-gradient(ellipse at center, rgba(255,120,30,0.04) 30%, rgba(200,50,10,0.45) 100%); }
   #slowTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
     background: radial-gradient(ellipse at center, rgba(120,180,255,0.06) 40%, rgba(40,80,200,0.28) 100%); }
-  #fsBtn, #fsBtn2 { pointer-events: auto; font: 12px/1 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: var(--hud);
-    background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.35); padding: 6px 12px; cursor: pointer; opacity: .75; }
-  #fsBtn:hover, #fsBtn2:hover { opacity: 1; border-color: var(--accent); }
+  #fsBtn, #fsBtn2, #logBtn { pointer-events: auto; font: 12px/1 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: var(--hud);
+    background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.35); padding: 6px 12px; cursor: pointer; opacity: .82; }
+  #fsBtn:hover, #fsBtn2:hover, #logBtn:hover { opacity: 1; border-color: var(--accent); color: #fff; }
   #fsBtn { position: absolute; top: 84px; right: 28px; }
-  #fsBtn2 { position: relative; margin-top: 14px; }
+  .menu-actions { display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+  #fsBtn2, #logBtn { position: relative; margin-top: 0; }
+  #logBtn { border-color: rgba(77,208,255,.5); color: #bfefff; }
+  #changelogModal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(6,9,14,.84); backdrop-filter: blur(5px); z-index: 10; }
+  #changelogModal.hidden { display: none; }
+  #changelogModal .panel { width: min(680px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 40px));
+    display: flex; flex-direction: column; padding: 20px 24px;
+    background: rgba(18,24,33,.97); border: 1px solid rgba(77,208,255,.32); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #changelogModal .cl-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,.12); flex: 0 0 auto; }
+  #changelogModal .cl-head h2 { font-size: 19px; letter-spacing: .1em; display: inline-flex; align-items: baseline; gap: 8px; }
+  #changelogModal .cl-head .ver { font-size: 12px; color: var(--accent); opacity: .9; }
+  #changelogClose { font: inherit; font-size: 13px; padding: 5px 11px; color: var(--hud); background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.22); cursor: pointer; }
+  #changelogClose:hover { border-color: var(--accent); color: #fff; }
+  #changelogBody { overflow-y: auto; padding-right: 6px; margin-top: 12px; display: flex; flex-direction: column; gap: 14px; text-align: left; }
+  .cl-ver { padding: 12px 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.09); }
+  .cl-ver.latest { border-color: rgba(77,208,255,.38); background: rgba(77,208,255,.06); }
+  .cl-ver-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+  .cl-ver-tag { font-size: 14px; font-weight: 700; color: var(--accent); letter-spacing: .06em; }
+  .cl-ver-title { font-size: 14px; font-weight: 600; color: var(--hud); }
+  .cl-ver-date { margin-left: auto; font-size: 11px; opacity: .55; font-variant-numeric: tabular-nums; }
+  .cl-ver ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; line-height: 1.55; color: rgba(232,238,244,.86); }
+  .cl-ver li b { color: #ffd24d; font-weight: 600; }
   #cardsPanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(6,9,14,.82); backdrop-filter: blur(5px); z-index: 6; }
   #cardsPanel .panel { width: min(860px, calc(100vw - 32px)); padding: 26px 28px; background: rgba(18,24,33,.94); border: 1px solid rgba(201,166,255,.35); }
@@ -341,7 +365,20 @@
       <div><b>Esc</b></div><span>暂停</span>
     </div>
     <div id="cta">点击任意位置开始 →</div>
-    <button id="fsBtn2">全屏（Q）</button>
+    <div class="menu-actions">
+      <button id="fsBtn2">全屏（Q）</button>
+      <button id="logBtn">更新日志 · v2.6</button>
+    </div>
+  </div>
+</div>
+
+<div id="changelogModal" class="hidden">
+  <div class="panel">
+    <div class="cl-head">
+      <h2>更新日志 <span class="ver">v2.0 → v2.6</span></h2>
+      <button id="changelogClose">关闭</button>
+    </div>
+    <div id="changelogBody"></div>
   </div>
 </div>
 
@@ -357,6 +394,81 @@
 <script>
 (function () {
 'use strict';
+
+// 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
+const APP_VERSION = 'v2.6';
+const APP_BUILD = '2026-12-09-2';
+(function checkRemoteVersion() {
+  if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
+  fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.build || d.build === APP_BUILD) return;
+      const guardKey = 'arena_reloaded_' + d.build;
+      if (sessionStorage.getItem(guardKey)) return;
+      sessionStorage.setItem(guardKey, '1');
+      fetch(location.pathname || './', { cache: 'reload' })
+        .catch(function () {})
+        .finally(function () { location.reload(); });
+    })
+    .catch(function () {});
+})();
+
+// 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
+const CHANGELOG_DATA = [
+  {
+    ver: 'v2.6', date: '2026-12-09', title: '空中掉落落地 · 防穿墙 · 难度平滑 · 武器去重',
+    items: [
+      '<b>飞行兵掉落落地</b>：空中击杀掉落的弹药/血包/护甲/枪械箱全部受重力落到地面（或可站立二层平台），自动避开不可达高墙顶。',
+      '<b>全场景防穿墙</b>：玩家与地面敌人改为子步进碰撞解算，彻底解决翻滚、疾跑或被怪推挤穿透护栏、护墙与 L 形墙；飞行兵防穿高墙、敌方弹道线段防穿薄墙。',
+      '<b>前中期难度平滑</b>：第 1–9 波总怪数降至 5→12（第 7 波 13→10，同屏上限 6 只）；前期同屏限制最多 1 名弓箭手/飞行兵。',
+      '<b>同类武器唯一持有</b>：同款枪械不再重复掉落或占多格，重复箱自动折算备弹补满 + 30 金币；枪械箱整波不消失。',
+      '<b>更新日志与固定地址刷新</b>：新增本更新日志面板与线上版本自动检测刷新，固定访问主地址即可自动更新。',
+    ],
+  },
+  {
+    ver: 'v2.5', date: '2026-12-09', title: '补给站固定尺寸零滚动',
+    items: [
+      '补给站锁定为 <b>940×540</b> 固定单屏窗口，彻底取消开启无人机后的纵向拉长与滚动条，双列紧凑排版。',
+      '标题页与补给站增加版本号标识及防缓存响应头。',
+    ],
+  },
+  {
+    ver: 'v2.4', date: '2026-12-09', title: '50 关巡检：红油桶爆破 · 加特林重塑 · 防扎堆',
+    items: [
+      '<b>红油桶高伤连锁</b>：范围伤害随波次成长、带火焰冲击波环与击退踉跄，支持连锁引爆，每 3 波自动补充。',
+      '<b>M-134 加特林重塑与分武器持枪</b>：圆筒机匣、弧形电锯提把、底挂弹鼓建模；新增低腰加特林与扛肩火箭筒持枪姿势。',
+      '优化 50 波刷怪增长曲线与出生点间距防扎堆。',
+    ],
+  },
+  {
+    ver: 'v2.3', date: '2026-12-09', title: '弓箭手优化 · 单屏分页签补给站',
+    items: [
+      '收紧弓箭手站桩散布并升级线段-胶囊命中检测，重做抛物线跑酷侧跃躲避动作。',
+      '补给站重构为单屏分页签，仅显示当前携带枪支改装项，底部常驻一键快捷补给，修复火箭筒/磁轨炮升级错位。',
+    ],
+  },
+  {
+    ver: 'v2.2', date: '2026-12-09', title: '主角侧跑防交叉腿与四阶段步态',
+    items: [
+      '引入上下半身分离（骨盆随移动方向平滑转向、上半身稳对准星），彻底消除侧跑交叉步；重做四阶段屈膝蹬地跑步循环。',
+    ],
+  },
+  {
+    ver: 'v2.1', date: '2026-12-09', title: '哥斯拉 50 关 Boss · 全员去方块精雕 · 战斗无人机',
+    items: [
+      '基于有机放样与珊瑚发光背鳍重塑第 50 波哥斯拉 Boss，修复前后朝向反转问题。',
+      '全面去方块拼接，精雕主角、全兵种敌人、重装/精英/盾兵与流线型伴随战斗无人机；新增无人机武装模块与分武器/分来源音效。',
+    ],
+  },
+  {
+    ver: 'v2.0', date: '2026-12-09', title: 'ARENA 第三人称射击 50 波完整玩法架构',
+    items: [
+      '搭建 Three.js 越肩第三人称射击原型、7 类武器与 4 格装备栏换装、压枪与闪避翻滚。',
+      '实装 50 波完整兵种与 6 大环境阶段（护甲/夜战/沼泽/高温/雷雨/冰面）、绿篱隐蔽、Boss 三选一卡片、拾取无人机与程序化配乐。',
+    ],
+  },
+];
 
 // ─────────────────────────────────────────────────────────────
 // 调参区
@@ -8335,6 +8447,36 @@ document.addEventListener('fullscreenchange', onFsChange);
 document.addEventListener('webkitfullscreenchange', onFsChange);
 el.fsBtn.addEventListener('click', function (ev) { ev.stopPropagation(); toggleFullscreen(); });
 el.fsBtn2.addEventListener('click', function (ev) { ev.stopPropagation(); toggleFullscreen(); });
+
+// 更新日志弹窗（菜单页/暂停页均可点击查看）
+const changelogModal = document.getElementById('changelogModal');
+const changelogBody = document.getElementById('changelogBody');
+const logBtn = document.getElementById('logBtn');
+const changelogClose = document.getElementById('changelogClose');
+if (changelogBody) {
+  changelogBody.innerHTML = CHANGELOG_DATA.map(function (entry, idx) {
+    return '<div class="cl-ver' + (idx === 0 ? ' latest' : '') + '">' +
+      '<div class="cl-ver-head"><span class="cl-ver-tag">' + entry.ver + '</span>' +
+      '<span class="cl-ver-title">' + entry.title + '</span>' +
+      '<span class="cl-ver-date">' + entry.date + '</span></div>' +
+      '<ul>' + entry.items.map(function (it) { return '<li>' + it + '</li>'; }).join('') + '</ul></div>';
+  }).join('');
+}
+function openChangelog(ev) { if (ev) ev.stopPropagation(); if (changelogModal) changelogModal.classList.remove('hidden'); }
+function closeChangelog(ev) { if (ev) ev.stopPropagation(); if (changelogModal) changelogModal.classList.add('hidden'); }
+if (logBtn) logBtn.addEventListener('click', openChangelog);
+if (changelogClose) changelogClose.addEventListener('click', closeChangelog);
+if (changelogModal) {
+  changelogModal.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    if (ev.target === changelogModal) closeChangelog();
+  });
+}
+document.addEventListener('keydown', function (e) {
+  if (e.code === 'Escape' && changelogModal && !changelogModal.classList.contains('hidden')) {
+    closeChangelog();
+  }
+});
 
 el.overlay.addEventListener('click', function () {
   if (state === 'won') { state = 'playing'; el.overlay.classList.add('hidden'); lockPointer(); return; }
