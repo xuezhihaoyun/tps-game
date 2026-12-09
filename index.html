@@ -438,7 +438,7 @@ const CFG = {
   // 红色油桶可打爆
   barrel: { health: 30, radius: 4.6, damage: 100 },
   // 拾取无人机：商店里买，自动去捡附近掉落送回来
-  pet: { price: 150, fromWave: 3, baseRadius: 15, radiusPerLevel: 6, baseSpeed: 4.5, speedPerLevel: 1.8, hover: 1.35 },
+  pet: { price: 90, fromWave: 2, baseRadius: 16, radiusPerLevel: 6, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35 },
   // 清波宝箱：掉在离玩家这段距离的空地上，金币保底再随机一样
   chest: { coinBase: 30, coinPerWave: 10, minDist: 10, maxDist: 22 },
   // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声，横移能躲
@@ -1723,7 +1723,7 @@ document.addEventListener('keyup', function (e) { keys[e.code] = false; });
 
 canvas.addEventListener('mousedown', function (e) {
   if (state !== 'playing') return;
-  SFX.unlock();
+  SFX.chime();
   if (e.button === 0) {
     mouseDown = true;
     // 按下即射：单击不该因为按下和松开落在同一帧而被吞掉
@@ -2594,7 +2594,7 @@ const SFX = (function () {
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
       if (ctx.state === 'suspended') ctx.resume();
-    } catch (err) { ctx = null; }
+    } catch (err) { /* 建上下文失败（无音频设备等）就保持静音，不影响游戏 */ }
   }
   function env(g, t, peak, attack, dur) {
     g.gain.setValueAtTime(0.0001, t);
@@ -2630,9 +2630,10 @@ const SFX = (function () {
     osc.start(t);
     osc.stop(t + o.dur + 0.05);
   }
+  let played = 0;
   function play(fn) {
     if (!ctx || muted || ctx.state !== 'running') return;
-    try { fn(); } catch (err) { /* 音效失败不影响游戏 */ }
+    try { fn(); played++; } catch (err) { /* 音效失败不影响游戏 */ }
   }
   // ── 背景音乐：低频铺底 + 缓慢和弦 + 随战况加密的脉冲，全部现场合成 ──
   const music = { on: false, t: 0, beat: 0, nextNote: 0, nextBass: 0, nextPad: 0, layer: 0 };
@@ -2654,7 +2655,7 @@ const SFX = (function () {
     if (musicBus) return;
     musicBus = ctx.createGain();
     musicBus.gain.value = CFG.music.volume;
-    musicBus.connect(out);
+    musicBus.connect(muted ? ctx.createGain() : out);
   }
   // 每帧调用：按拍子推进，敌人多/血少就更密、更高
   function musicTick(dt, intensity) {
@@ -2690,7 +2691,14 @@ const SFX = (function () {
     startMusic: function () { music.on = true; if (ctx) { ensureBus(); music.t = 0; music.nextNote = 0; music.nextBass = 0; music.nextPad = 0; } },
     musicTick: musicTick,
     get musicOn() { return music.on; },
-    toggleMute: function () { muted = !muted; return muted; },
+    get ctxState() { return ctx ? ctx.state : 'none'; },
+    get playedCount() { return played; },
+    get notesScheduled() { return music.beat; },
+    toggleMute: function () {
+      muted = !muted;
+      if (musicBus) musicBus.gain.value = muted ? 0 : CFG.music.volume;   // 音乐也跟着 M 静音
+      return muted;
+    },
     rifle: function () { play(function () {
       noise({ dur: 0.09, type: 'bandpass', freq: 2400, freqEnd: 900, q: 0.8, gain: 0.55 });
       noise({ dur: 0.22, type: 'lowpass', freq: 900, freqEnd: 120, gain: 0.5 });
@@ -2749,7 +2757,7 @@ const SFX = (function () {
     dodge: function () { play(function () {
       noise({ dur: 0.18, type: 'bandpass', freq: 600, freqEnd: 1800, q: 1.2, gain: 0.22, attack: 0.02 });
     }); },
-    unlock: function () { play(function () {
+    chime: function () { play(function () {          // 原来也叫 unlock，把上面真正的 unlock 函数覆盖了，音效全哑
       tone({ type: 'triangle', f0: 660, dur: 0.1, gain: 0.16 });
       tone({ type: 'triangle', f0: 880, dur: 0.1, gain: 0.16, delay: 0.09 });
       tone({ type: 'triangle', f0: 1320, dur: 0.22, gain: 0.18, delay: 0.18 });
@@ -2805,6 +2813,27 @@ const SFX = (function () {
       noise({ dur: 0.9, type: 'lowpass', freq: 900, freqEnd: 50, gain: 0.7 * vol });
       tone({ f0: 60, f1: 30, dur: 0.6, gain: 0.5 * vol });
       noise({ dur: 0.12, type: 'highpass', freq: 4000, gain: 0.4 * vol });
+    }); },
+    // 冲锋枪：又尖又干，像撕纸
+    smg: function () { play(function () {
+      noise({ dur: 0.06, type: 'bandpass', freq: 3200, freqEnd: 1400, q: 1.1, gain: 0.42 });
+      noise({ dur: 0.14, type: 'lowpass', freq: 1100, freqEnd: 220, gain: 0.3 });
+      tone({ f0: 220, f1: 90, dur: 0.07, gain: 0.42 });
+      tone({ type: 'square', f0: 4200, f1: 3000, dur: 0.015, gain: 0.03, delay: 0.02 });
+    }); },
+    // 射手步枪：单发，厚重的爆响 + 拖尾
+    dmr: function () { play(function () {
+      noise({ dur: 0.12, type: 'bandpass', freq: 2000, freqEnd: 600, q: 0.9, gain: 0.7 });
+      noise({ dur: 0.4, type: 'lowpass', freq: 800, freqEnd: 90, gain: 0.55 });
+      tone({ f0: 130, f1: 38, dur: 0.24, gain: 0.85 });
+      noise({ delay: 0.09, dur: 0.3, type: 'highpass', freq: 4200, gain: 0.12 });
+    }); },
+    // 加特林：连成一串的低频嗡嗡 + 每个循环一声金属响
+    gatling: function () { play(function () {
+      noise({ dur: 0.07, type: 'bandpass', freq: 1600, freqEnd: 800, q: 0.8, gain: 0.5 });
+      noise({ dur: 0.16, type: 'lowpass', freq: 950, freqEnd: 140, gain: 0.45 });
+      tone({ f0: 160, f1: 55, dur: 0.09, gain: 0.55 });
+      tone({ type: 'square', f0: 560, f1: 420, dur: 0.05, gain: 0.06, delay: 0.01 });
     }); },
     rocket: function () { play(function () {
       noise({ dur: 0.3, type: 'bandpass', freq: 1800, freqEnd: 300, q: 0.7, gain: 0.7 });
@@ -3054,7 +3083,13 @@ function shoot() {
   muzzleLight.position.copy(muzzleWorld);
   muzzleLight.intensity = W.pellets > 1 ? 12 : 6;
   recoilAmt = Math.min(1.6, recoilAmt + (W.pellets > 1 ? 1.5 : 0.8));
-  if (W.pierce) { SFX.rail(); pumpAnim = 0; } else if (W.explosive) { SFX.rocket(); pumpAnim = 0; } else if (W.pellets > 1) { SFX.shotgun(); pumpAnim = 1; } else SFX.rifle();
+  if (W.pierce) { SFX.rail(); pumpAnim = 0; }
+  else if (W.explosive) { SFX.rocket(); pumpAnim = 0; }
+  else if (W.pellets > 1) { SFX.shotgun(); pumpAnim = 1; }
+  else if (W.gatling) SFX.gatling();
+  else if (W.name === 'VX-9 VECTOR') SFX.smg();
+  else if (W.name === 'LR-7 LONGSHOT') SFX.dmr();
+  else SFX.rifle();
   addTrauma(W.kick);
   weapon.bloom = Math.min(W.bloomMax, weapon.bloom + W.bloomPerShot);
   ejectCasing(W.pellets > 1);
@@ -3557,7 +3592,7 @@ function usePickup(p) {
   if (p.kind === 'gun') {
     const a = arsenal[p.gun];
     a.unlocked = true;
-    SFX.unlock();
+    SFX.chime();
     const slot = autoEquip(p.gun);
     if (slot >= 0) return '解锁 ' + a.def.name + ' · 已装到第 ' + (slot + 1) + ' 格';
     return '解锁 ' + a.def.name + ' · 装备栏满了，到补给站换装';
@@ -3601,7 +3636,7 @@ function usePickup(p) {
       else { coins += 20; bonus = '+20 ◆'; }
     }
     chestPending = false;
-    SFX.unlock();
+    SFX.chime();
     spawnDeathBurst(p.group.position.clone().setY(0.8), 0xffd24d);
     updateHUD();
     return '宝箱  +' + gain + ' ◆  ·  ' + bonus;
@@ -3946,8 +3981,16 @@ function giveItem(id) {
   return -1;
 }
 // 开罐随机出一件，当前用得上的更可能出现
+// 只从"现在真的有对应关卡"的道具里抽：没到夜战就不会开出护目镜，没到沼泽就不会开出涉水靴
 function randomItemId() {
-  const w = { goggles: modes.night ? 6 : 1, boots: modes.swamp ? 6 : 1, apmag: modes.armor ? 4 : 0, stim: 2, suit: modes.heat ? 6 : 0.5, rod: modes.storm ? 6 : 0.3, grip: modes.ice ? 6 : 0.3 };
+  const w = {};
+  if (modes.night) w.goggles = 6;
+  if (modes.swamp) w.boots = 6;
+  if (modes.heat) w.suit = 6;
+  if (modes.storm) w.rod = 6;
+  if (modes.ice) w.grip = 6;
+  if (modes.armor) w.apmag = 4;      // 第 5 波起有护甲，穿甲弹匣随时能用
+  w.stim = 2;                        // 兴奋剂通用，兜底
   let total = 0; for (const k in w) total += w[k];
   let r = Math.random() * total;
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
@@ -3964,7 +4007,7 @@ function useItem(slot) {
   if (id === 'grip' && !modes.ice) { notice('现在用不上冰爪，结冰再开', '#9fb0c0'); return; }
   player.items[slot] = null;
   fx[id] = CFG.items[id].dur;
-  SFX.unlock();
+  SFX.chime();
   notice('使用「' + CFG.items[id].name + '」', CFG.items[id].color);
   renderItems();
 }
@@ -4681,7 +4724,7 @@ function closeShop() {
   el.shop.classList.add('hidden');
   state = 'playing';
   wheelLockUntil = performance.now() + 800;
-  SFX.unlock();
+  SFX.chime();
   lockPointer();
   startWave();
 }
@@ -5630,7 +5673,7 @@ function useCard(slot) {
   if (cards.cd[slot] > 0) { notice(c.name + '冷却中 ' + Math.ceil(cards.cd[slot]) + ' 秒', '#9fb0c0'); return; }
   cards.active[id] = c.dur;
   cards.cd[slot] = c.cd;
-  SFX.unlock();
+  SFX.chime();
   notice('卡片：' + c.name, '#c9a6ff');
   renderCards();
 }
@@ -5680,7 +5723,7 @@ function takeCard(id) {
   }
   cards.slots[slot] = id;
   cards.cd[slot] = 0;
-  SFX.unlock();
+  SFX.chime();
   renderCards();
   updateHUD();
   closeCardChoice();
@@ -6502,8 +6545,9 @@ function reset() {
 }
 
 function start() {
-  SFX.unlock();
+  SFX.unlock();          // 建音频上下文（浏览器要求用户手势后才能出声）
   SFX.startMusic();
+  SFX.chime();
   reset();
   state = 'playing';
   wheelLockUntil = performance.now() + 800;
@@ -6539,6 +6583,7 @@ function pause() {
 
 function resume() {
   SFX.unlock();
+  SFX.chime();
   state = 'playing';
   wheelLockUntil = performance.now() + 800;
   el.overlay.classList.add('hidden');
@@ -6652,7 +6697,7 @@ window.__arena = {
   updateStorm: updateStorm, inSwamp: inSwamp, inFire: inFire, checkModes: checkModes, buildFire: buildFire, fireZones: fireZones,
   _sub: { updatePlayer: updatePlayer, updateEnemies: updateEnemies, updateWaves: updateWaves, updateProjectiles: updateProjectiles, updateBarrels: updateBarrels, updateBooms: updateBooms, updatePet: updatePet, updateCorpses: updateCorpses, updateEffects: updateEffects, updateLighting: updateLighting, updateFire: updateFire, updateShockwaves: updateShockwaves },
   startWave: startWave, damagePlayer: damagePlayer, reset: reset, swampZones: swampZones,
-  cards: cards, useCard: useCard, smartItemSlot: null, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
+  cards: cards, useCard: useCard, SFX: SFX, smartItemSlot: null, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
   get lightK() { return lightK; },
   playerMats: playerMats,
   get hidden() { return isPlayerHidden(); },
