@@ -300,7 +300,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.5</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.6</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -321,7 +321,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.5</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.6</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -478,13 +478,13 @@ const CFG = {
   // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声；站着不动几乎必中，横移变向能躲
   archer: {
     health: 60, speed: 2.6, keepMin: 11, keepMax: 26, fromWave: 6, maxAlive: 2,
-    fireCooldown: 2.5, drawTime: 0.62, arrowSpeed: 26, arrowDamage: 14, arrowGravity: 9.8, aimLead: 0.52, aimError: 0.26,
+    fireCooldown: 2.8, drawTime: 0.65, arrowSpeed: 25, arrowDamage: 12, arrowGravity: 9.8, aimLead: 0.50, aimError: 0.30,
     score: 150,
   },
   // 飞行兵：第 7 波起。悬在半空绕圈，朝下打短点射，要抬头打；从上面看得见绿篱里的你
   flyer: {
-    health: 70, speed: 4.2, orbitMin: 6, orbitMax: 10, hover: 2.6, fromWave: 7, maxAlive: 2, orbitRate: 0.3, fireSlow: 0.25, flyTime: 2.0, cycleTime: 4.2,
-    fireCooldown: 2.2, burst: 3, burstGap: 0.11, bulletSpeed: 26, bulletDamage: 7, aimError: 1.5,
+    health: 66, speed: 4.0, orbitMin: 6, orbitMax: 10, hover: 2.6, fromWave: 7, maxAlive: 2, orbitRate: 0.3, fireSlow: 0.25, flyTime: 2.0, cycleTime: 4.2,
+    fireCooldown: 2.5, burst: 3, burstGap: 0.12, bulletSpeed: 25, bulletDamage: 6, aimError: 1.5,
     score: 180,
   },
   // 自爆兵：第 8 波起。跑得快，贴身点引信就炸；提前打爆它，能顺带炸到旁边的敌人
@@ -2512,8 +2512,15 @@ function setActiveSlot(slot) {
   playerRig.userData.guns.forEach(function (g, k) { g.group.visible = k === curW; });
   weapon.bloom = 0;
 }
-// 新枪解锁：装备栏有空位就装进去并切过去，没空位就留在背包
+// 新枪解锁：同一种武器只允许装备一把；装备栏有空位就装进去并切过去，没空位就留在背包
 function autoEquip(w) {
+  const existing = loadout.indexOf(w);
+  if (existing >= 0) {
+    setActiveSlot(existing);
+    renderSlots();
+    updateHUD();
+    return existing;
+  }
   for (let i = 0; i < LOADOUT_MAX; i++) {
     if (loadout[i] === null) { loadout[i] = w; setActiveSlot(i); renderSlots(); updateHUD(); swapAnim = 1; return i; }
   }
@@ -3353,7 +3360,13 @@ function pickEnemyType() {
     ['elite', w >= CFG.elite.fromWave ? 1.6 : 0],
     ['summoner', w >= CFG.summoner.fromWave ? 1.5 : 0],
   ].filter(function (row) {
-    return row[1] > 0 && (row[0] === 'hunter' || enemies.filter(function (e) { return e.type === row[0]; }).length < (CFG[row[0]].maxAlive || 99));
+    if (row[1] <= 0) return false;
+    if (row[0] === 'hunter') return true;
+    let cap = CFG[row[0]].maxAlive || 99;
+    // 前期平滑过渡：第 6–8 波同屏最多 1 个弓箭手，第 7–9 波同屏最多 1 个飞行兵，避免刚登场就前后夹击
+    if (row[0] === 'archer' && w < 9) cap = 1;
+    if (row[0] === 'flyer' && w < 10) cap = 1;
+    return enemies.filter(function (e) { return e.type === row[0]; }).length < cap;
   });
   let total = 0;
   table.forEach(function (row) { total += row[1]; });
@@ -3412,16 +3425,17 @@ function resolveCollisions(entity, radius, height) {
   let grounded = false;
   let groundY = 0;
 
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
     for (let i = 0; i < colliders.length; i++) {
       const c = colliders[i];
 
-      // 站在顶面上？
+      // 站在顶面上？楼梯/二层平台允许 0.36m 自动迈步，普通护栏/掩体仅允许 0.16m 落脚容差，防止平地穿墙/自动蹭上去
       const overlapsXZ =
         pos.x > c.min.x - radius && pos.x < c.max.x + radius &&
         pos.z > c.min.z - radius && pos.z < c.max.z + radius;
+      const stepTol = (c.userData && c.userData.walkable) ? 0.36 : 0.16;
 
-      if (overlapsXZ && entity.vel.y <= 0 && pos.y >= c.max.y - 0.35 && pos.y <= c.max.y + 0.35) {
+      if (overlapsXZ && entity.vel.y <= 0 && pos.y >= c.max.y - stepTol && pos.y <= c.max.y + 0.35) {
         if (c.max.y > groundY) { groundY = c.max.y; grounded = true; }
         continue;
       }
@@ -3466,6 +3480,52 @@ function resolveCollisions(entity, radius, height) {
     grounded = false;
   }
   return grounded;
+}
+
+// 子步进移动 + 碰撞解算：单步水平位移不超过 0.16 米，彻底杜绝疾跑/翻滚/冲撞或卡帧穿透薄墙（0.3m 护栏、0.4m 护墙、1m L形墙）
+function moveWithCollisions(entity, radius, height, dt) {
+  const stepDist = Math.hypot(entity.vel.x * dt, entity.vel.z * dt);
+  const steps = Math.max(1, Math.min(8, Math.ceil(stepDist / 0.16)));
+  const subDt = dt / steps;
+  let grounded = false;
+  const bound = ARENA - 1.5;
+  for (let s = 0; s < steps; s++) {
+    entity.pos.addScaledVector(entity.vel, subDt);
+    entity.pos.x = Math.max(-bound, Math.min(bound, entity.pos.x));
+    entity.pos.z = Math.max(-bound, Math.min(bound, entity.pos.z));
+    grounded = resolveCollisions(entity, radius, height);
+  }
+  return grounded;
+}
+
+// 飞行兵水平防穿墙（保持悬空高度，仅推开与当前高度重叠的高墙/柱子）
+function resolveFlyerWalls(entity, radius, height) {
+  const pos = entity.pos;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < colliders.length; i++) {
+      const c = colliders[i];
+      if (pos.y >= c.max.y - 0.05 || pos.y + height <= c.min.y) continue;
+      const cx = Math.max(c.min.x, Math.min(pos.x, c.max.x));
+      const cz = Math.max(c.min.z, Math.min(pos.z, c.max.z));
+      const dx = pos.x - cx, dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= radius * radius) continue;
+      if (d2 > 1e-6) {
+        const d = Math.sqrt(d2);
+        const push = radius - d;
+        pos.x += (dx / d) * push;
+        pos.z += (dz / d) * push;
+      } else {
+        const l = Math.abs(pos.x - c.min.x), r = Math.abs(c.max.x - pos.x);
+        const b = Math.abs(pos.z - c.min.z), f = Math.abs(c.max.z - pos.z);
+        const m = Math.min(l, r, b, f);
+        if (m === l) pos.x = c.min.x - radius;
+        else if (m === r) pos.x = c.max.x + radius;
+        else if (m === b) pos.z = c.min.z - radius;
+        else pos.z = c.max.z + radius;
+      }
+    }
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3644,9 +3704,11 @@ function probeLedge(e, wx, wz) {
   }
 }
 
-// 敌人和玩家互相不穿模：近到两个身体半径之和就把双方推开，敌人多让一点
+// 敌人和玩家互相不穿模：近到两个身体半径之和就把双方推开，敌人多让一点；推开后立即重解墙体碰撞，防止被怪挤穿墙
 function separatePlayerEnemies() {
   if (state !== 'playing') return;
+  let playerPushed = false;
+  const bound = ARENA - 1.5;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     const minD = P.radius + (e.radius || E.radius) + 0.05;
@@ -3655,8 +3717,18 @@ function separatePlayerEnemies() {
     const d = Math.hypot(dx, dz);
     if (d >= minD || d < 1e-4) continue;
     const push = minD - d, nx = dx / d, nz = dz / d;
-    e.pos.x += nx * push * 0.92; e.pos.z += nz * push * 0.92;
-    player.pos.x -= nx * push * 0.08; player.pos.z -= nz * push * 0.08;
+    e.pos.x = Math.max(-bound, Math.min(bound, e.pos.x + nx * push * 0.92));
+    e.pos.z = Math.max(-bound, Math.min(bound, e.pos.z + nz * push * 0.92));
+    if (e.type !== 'flyer') resolveCollisions(e, e.radius, e.height);
+    else resolveFlyerWalls(e, e.radius, e.height);
+    e.group.position.copy(e.pos);
+    player.pos.x = Math.max(-bound, Math.min(bound, player.pos.x - nx * push * 0.08));
+    player.pos.z = Math.max(-bound, Math.min(bound, player.pos.z - nz * push * 0.08));
+    playerPushed = true;
+  }
+  if (playerPushed) {
+    resolveCollisions(player, P.radius, P.height);
+    playerRig.position.copy(player.pos);
   }
 }
 buildNav();
@@ -4303,9 +4375,9 @@ function damageEnemy(enemy, dmg, headshot) {
       falling: enemy.pos.y > groundHeightAt(enemy.pos.x, enemy.pos.z) + 0.1, vy: 0, spin: (Math.random() - 0.5) * 4,
     });
   }
-  // 枪械箱：到了解锁波次，狙击兵必掉（晚一波别的兵也掉）
-  const gi = enemy.type === 'boss' ? -1 : arsenal.findIndex(function (a) {
-    return !a.unlocked && !a.def.gatling && a.def.unlockWave <= waveIndex - (enemy.type === 'gunner' ? 0 : 1);
+  // 枪械箱：到了解锁波次，狙击兵必掉（晚一波别的兵也掉）；同类枪如果地上已掉了一箱则不再重复掉落
+  const gi = enemy.type === 'boss' ? -1 : arsenal.findIndex(function (a, idx) {
+    return !a.unlocked && !a.def.gatling && !hasGunPickupOnGround(idx) && a.def.unlockWave <= waveIndex - (enemy.type === 'gunner' ? 0 : 1);
   });
   if (gi >= 0) { spawnPickup('gun', enemy.pos, gi); banner('枪械箱掉落！', '#ffd24d'); }
   rollDrop(enemy);
@@ -4550,9 +4622,40 @@ const PK = {
 };
 const PK_RING = { ammo: 0xffb020, health: 0x3dff6a, armor: 0x7fc8ff, part: 0xffd24d, gun: 0xffffff, chest: 0xffd24d, can: 0x7bdc6a };
 
+function hasGunPickupOnGround(gunIdx) {
+  return pickups.some(function (p) { return p.kind === 'gun' && p.gun === gunIdx; });
+}
+
+// 为掉落物找可到达的落地点：限制在场地内，并避免飞行兵死在高墙/立柱正上方时箱子卡在 2.6m/3.6m 高墙顶
+function findDropSpot(pos) {
+  const lim = ARENA - 2.2;
+  let x = Math.max(-lim, Math.min(lim, pos.x));
+  let z = Math.max(-lim, Math.min(lim, pos.z));
+  let gy = groundHeightAt(x, z);
+  if (gy <= 1.9) return { x: x, y: gy, z: z };
+  const radii = [1.2, 2.2, 3.2, 4.5];
+  for (let ri = 0; ri < radii.length; ri++) {
+    const r = radii[ri];
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const tx = Math.max(-lim, Math.min(lim, x + Math.cos(a) * r));
+      const tz = Math.max(-lim, Math.min(lim, z + Math.sin(a) * r));
+      const ty = groundHeightAt(tx, tz);
+      if (ty <= 1.9 && !isBlocked(new THREE.Vector3(tx, ty, tz), 0.45)) {
+        return { x: tx, y: ty, z: tz };
+      }
+    }
+  }
+  return { x: x, y: 0, z: z };
+}
+
 function spawnPickup(kind, pos, gunIdx) {
   const g = new THREE.Group();
-  g.position.set(pos.x, Math.max(0, pos.y), pos.z);
+  const spot = kind === 'chest'
+    ? { x: pos.x, y: groundHeightAt(pos.x, pos.z), z: pos.z }
+    : findDropSpot(pos);
+  const startY = kind === 'chest' ? 10 : Math.max(spot.y, pos.y);
+  g.position.set(spot.x, startY, spot.z);
   const body = new THREE.Group();
   g.add(body);
   if (kind === 'ammo') {
@@ -4647,7 +4750,7 @@ function spawnPickup(kind, pos, gunIdx) {
   pickups.push({
     kind: kind, gun: gunIdx || 0, group: g, body: body, ring: ring, beam: beam,
     t: 0, phase: Math.random() * 6, carried: false, noticeCd: 0,
-    vy: 0, bounced: false, landed: kind !== 'chest',
+    targetY: spot.y, vy: 0, bounced: false, landed: kind !== 'chest' && startY <= spot.y + 0.05,
   });
   return pickups[pickups.length - 1];
 }
@@ -4739,6 +4842,13 @@ function usePickup(p) {
   }
   if (p.kind === 'gun') {
     const a = arsenal[p.gun];
+    // 同一种类的武器只能持有/装备一把：若已解锁，自动折算为备弹补满 + 金币，绝不重复占位
+    if (a.unlocked) {
+      a.reserve = a.def.reserveMax;
+      coins += 30;
+      SFX.pickup(false);
+      return '已拥有 ' + a.def.short + ' · 备弹已补满 +30 ◆';
+    }
     a.unlocked = true;
     SFX.chime();
     const slot = autoEquip(p.gun);
@@ -4804,18 +4914,19 @@ function usePickup(p) {
 function updatePickups(dt) {
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i];
+    const landY = p.targetY !== undefined ? p.targetY : 0;
     if (p.kind === 'chest') {
       if (!p.landed) {
         // 从天上掉下来，落地弹一下再停
         p.vy += 22 * dt;
         p.group.position.y -= p.vy * dt;
-        if (p.group.position.y <= 0) {
-          p.group.position.y = 0;
+        if (p.group.position.y <= landY) {
+          p.group.position.y = landY;
           if (!p.bounced && p.vy > 3) { p.bounced = true; p.vy = -p.vy * 0.28; }
           else {
             p.landed = true; p.vy = 0;
             p.beam.visible = true; p.ring.visible = true;
-            spawnImpact(p.group.position.clone().setY(0.2), null, 0xffd24d, 10);
+            spawnImpact(p.group.position.clone().setY(landY + 0.2), null, 0xffd24d, 10);
             addTrauma(0.12);
             SFX.chestLand();
           }
@@ -4824,10 +4935,23 @@ function updatePickups(dt) {
         p.ring.material.opacity = 0.4 + Math.sin(now * 4) * 0.15;
       }
     } else {
+      // 空中击杀（飞行兵等）掉落的所有箱子/补给受重力落到地面（或可站立的二层平台），不再悬空
+      if (!p.landed && !p.carried) {
+        p.vy += 22 * dt;
+        p.group.position.y -= p.vy * dt;
+        if (p.group.position.y <= landY) {
+          p.group.position.y = landY;
+          if (!p.bounced && p.vy > 3.2) { p.bounced = true; p.vy = -p.vy * 0.26; }
+          else {
+            p.landed = true; p.vy = 0;
+            spawnImpact(p.group.position.clone().setY(landY + 0.12), null, PK_RING[p.kind] || 0xffffff, 5);
+          }
+        }
+      }
       // 工具罐的灯一闪一闪
       if (p.kind === 'can') PK.canLampMat.emissiveIntensity = Math.sin(now * 6) > 0 ? 3.5 : 0.6;
-      // 商店、暂停期间不倒计时；被无人机叼走的也先停表；工具罐整波都在
-      if (state === 'playing' && !p.carried && p.kind !== 'can') p.t += dt;
+      // 商店、暂停、下落期间、被无人机叼走时不倒计时；工具罐和枪械箱整波都在，不会半路消失
+      if (state === 'playing' && !p.carried && p.landed && p.kind !== 'can' && p.kind !== 'gun') p.t += dt;
       p.body.position.y = 0.5 + Math.sin(p.t * 2.6 + p.phase) * 0.1;
       p.body.rotation.y += dt * 1.6;
       p.ring.material.opacity = 0.35 + Math.sin(p.t * 4) * 0.2;
@@ -4966,11 +5090,18 @@ function updateProjectiles(dt) {
       }
     }
     if (!hit) {
-      for (let k = 0; k < colliders.length; k++) {
-        if (colliders[k].containsPoint(pos)) {
-          hit = true;
-          if (colliders[k].userData && colliders[k].userData.barrel) hitBarrel(colliders[k].userData.barrel, pr.dmg);
-          break;
+      // 沿本帧飞行线段分段采样碰撞体，防止高速箭矢/能量弹单帧穿透 0.3m 护栏、0.4m 护墙或 1m L形墙
+      const segLen = _prevP.distanceTo(pos);
+      const segSteps = Math.max(1, Math.min(8, Math.ceil(segLen / 0.20)));
+      for (let s = 1; s <= segSteps && !hit; s++) {
+        _segP.lerpVectors(_prevP, pos, s / segSteps);
+        for (let k = 0; k < colliders.length; k++) {
+          if (colliders[k].containsPoint(_segP)) {
+            pos.copy(_segP);
+            hit = true;
+            if (colliders[k].userData && colliders[k].userData.barrel) hitBarrel(colliders[k].userData.barrel, pr.dmg);
+            break;
+          }
         }
       }
     }
@@ -5228,7 +5359,11 @@ function deliverPickup() {
   } else {
     // 送回来时玩家已经满了，放回脚边
     p.carried = false;
-    p.group.position.set(player.pos.x + 0.9, player.pos.y, player.pos.z);
+    const fx = Math.max(-ARENA + 2, Math.min(ARENA - 2, player.pos.x + 0.9));
+    const fz = Math.max(-ARENA + 2, Math.min(ARENA - 2, player.pos.z));
+    const fy = groundHeightAt(fx, fz);
+    p.targetY = fy; p.landed = true; p.vy = 0;
+    p.group.position.set(fx, fy, fz);
   }
 }
 const _petGoal = new THREE.Vector3(), _petWant = new THREE.Vector3();
@@ -5258,7 +5393,7 @@ function updatePet(dt) {
       pet.target = null;
       let bd = radius * radius;
       pickups.forEach(function (p) {
-        if (p.carried || !canUsePickup(p.kind)) return;
+        if (p.carried || !p.landed || !canUsePickup(p.kind)) return;
         const d = p.group.position.distanceToSquared(player.pos);
         if (d < bd) { bd = d; pet.target = p; }
       });
@@ -5815,9 +5950,9 @@ function startWave() {
   waveIndex++;
   const dinoWave = waveIndex >= CFG.dino.fromWave;
   const bossWave = !dinoWave && waveIndex >= CFG.boss.fromWave && waveIndex % CFG.boss.every === 0;
-  // 平滑递增的波次总怪数（6 → 36 上限，避免后期 40+ 波变成 100 只杂兵的冗长刷怪；Boss 波减少杂兵）
-  const rawCount = Math.round(6 + Math.min(30, Math.pow(Math.max(0, waveIndex - 1), 0.78) * 1.65));
-  const count = dinoWave ? 6 : Math.max(6, rawCount - (bossWave ? 5 : 0));
+  // 平滑递增的波次总怪数（W1=5, W5=9, W7=10, W10=8+Boss, 后期封顶 32），前中期疏朗好上手，不扎堆卡顿
+  const rawCount = Math.round(5 + Math.min(27, Math.pow(Math.max(0, waveIndex - 1), 0.80) * 1.25));
+  const count = dinoWave ? 6 : Math.max(5, rawCount - (bossWave ? 5 : 0));
   spawnQueue = count;
   spawnTimer = 0;
   banner('WAVE ' + waveIndex, '#4dd0ff');
@@ -5844,9 +5979,9 @@ function updateWaves(dt) {
   }
   if (spawnQueue > 0) {
     spawnTimer -= dt;
-    // 同屏活跃敌人上限与刷新间隔随波次阶梯提升：前期疏朗好上手，中后期紧张但绝不卡死拥堵
-    const aliveCap = Math.min(13, 6 + Math.floor(waveIndex / 4));
-    const interval = Math.max(0.55, 1.15 - waveIndex * 0.015);
+    // 同屏活跃敌人上限与刷新间隔随波次阶梯提升：W1-2=4, W3-6=5, W7-10=6, 最高 11；刷新节奏更从容
+    const aliveCap = Math.min(11, 4 + Math.floor((waveIndex + 1) / 4));
+    const interval = Math.max(0.65, 1.35 - waveIndex * 0.015);
     if (spawnTimer <= 0 && enemies.filter(function (en) { return en.type !== 'boss' && en.type !== 'dino'; }).length < aliveCap) {
       // 按波次混兵种，见 pickEnemyType
       spawnEnemy(pickEnemyType());
@@ -6265,11 +6400,7 @@ function updatePlayer(dt) {
   }
   player.vel.y -= P.gravity * dt;
 
-  player.pos.addScaledVector(player.vel, dt);
-  player.pos.x = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, player.pos.x));
-  player.pos.z = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, player.pos.z));
-
-  player.onGround = resolveCollisions(player, P.radius, P.height);
+  player.onGround = moveWithCollisions(player, P.radius, P.height, dt);
 
   // 高温：站在火区里持续掉血并被点燃，离开后还会烧两秒
   if (modes.heat && inFire(player.pos.x, player.pos.z) && player.pos.y < 0.5) {
@@ -6548,7 +6679,9 @@ function updateCamera(dt) {
   camWanted.copy(camTarget).addScaledVector(dir, -dist);
   if (camWanted.y < 0.4) camWanted.y = 0.4;
 
-  camCurrent.lerp(camWanted, Math.min(1, dt * 18));
+  // 被墙挡住拉近镜头时立刻跟紧，避免贴墙快转视角时镜头穿墙
+  const camLerp = blocked.length ? Math.min(1, dt * 36) : Math.min(1, dt * 18);
+  camCurrent.lerp(camWanted, camLerp);
   camera.position.copy(camCurrent);
 
   // 震屏：强度取平方，小震几乎无感、大震才明显；用几组不同频率的正弦叠出不规则抖动
@@ -7130,10 +7263,10 @@ function onBossKilled(e) {
     const a = i * 2.1;
     spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
   });
-  // Boss 掉落还没解锁的枪（第 10 波是加特林）
+  // Boss 掉落还没解锁且地上尚无同款箱子的枪（第 10 波是加特林）
   // 先掉"正好这一波解锁"的那把（第 10 波加特林、第 20 波火箭筒），否则掉最早还没解锁的那把
-  let g = arsenal.findIndex(function (a) { return !a.unlocked && !a.def.defaultUnlocked && a.def.unlockWave === waveIndex; });
-  if (g < 0) g = arsenal.findIndex(function (a) { return !a.unlocked && a.def.unlockWave <= waveIndex; });
+  let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
+  if (g < 0) g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave <= waveIndex; });
   if (g >= 0) { spawnPickup('gun', pos, g); banner('Boss 掉落了 ' + arsenal[g].def.name + '！', '#ffd24d'); }
   el.bossbar.classList.remove('show');
   if (final) { finishGame(); return; }
@@ -7323,6 +7456,7 @@ function updateEnemies(dt) {
       e.pos.x = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, e.pos.x));
       e.pos.z = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, e.pos.z));
       if (e.pos.y < 0.8) e.pos.y = 0.8;
+      resolveFlyerWalls(e, e.radius, e.height);
     } else {
       const ek = modes.ice ? CFG.ice.enemyMul : 1;      // 冰面上敌人也打滑
       e.vel.x += (wish.x - e.vel.x) * Math.min(1, dt * 7 * ek);
@@ -7330,10 +7464,7 @@ function updateEnemies(dt) {
       e.vel.y -= P.gravity * dt;
 
       const before = e.pos.clone();
-      e.pos.addScaledVector(e.vel, dt);
-      e.pos.x = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, e.pos.x));
-      e.pos.z = Math.max(-ARENA + 1.5, Math.min(ARENA - 1.5, e.pos.z));
-      e.onGround = resolveCollisions(e, e.radius, e.height);
+      e.onGround = moveWithCollisions(e, e.radius, e.height, dt);
 
       if (e.onGround && e.vel.y <= 0 && wish.lengthSq() > 0.5 && e.type !== 'boss') probeLedge(e, wish.x, wish.z);
 
