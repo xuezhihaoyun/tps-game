@@ -438,7 +438,9 @@ const CFG = {
   // 红色油桶可打爆
   barrel: { health: 30, radius: 4.6, damage: 100 },
   // 拾取无人机：商店里买，自动去捡附近掉落送回来
-  pet: { price: 90, fromWave: 2, baseRadius: 16, radiusPerLevel: 6, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35 },
+  pet: { price: 90, fromWave: 2, baseRadius: 16, radiusPerLevel: 6, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35,
+    // 武装模块：无人机自动朝最近的敌人开小口径电光弹，伤害低，是助攻不是主力
+    combatFromWave: 6, gunPrice: 120, gunDps: 14, gunRange: 14, fireInterval: 0.35, gunDpsPerLevel: 7, gunMaxLevel: 2 },
   // 清波宝箱：掉在离玩家这段距离的空地上，金币保底再随机一样
   chest: { coinBase: 30, coinPerWave: 10, minDist: 10, maxDist: 22 },
   // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声，横移能躲
@@ -1074,7 +1076,7 @@ function explodeBarrel(b) {
 function explodeAt(x, y, z, R, dmg, playerDmg) {
   spawnExplosion(x, y, z);
   const dP = Math.hypot(player.pos.x - x, player.pos.z - z);
-  if (dP < R && player.alive) damagePlayer(playerDmg * (1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z));
+  if (dP < R && player.alive) damagePlayer(playerDmg * (1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z), 'blast');
   enemies.slice().forEach(function (e) {
     const d = Math.hypot(e.pos.x - x, e.pos.z - z);
     if (d >= R) return;
@@ -2712,7 +2714,25 @@ const SFX = (function () {
       noise({ delay: 0.30, dur: 0.05, type: 'highpass', freq: 2500, gain: 0.25 });   // 拉护木
       noise({ delay: 0.44, dur: 0.06, type: 'bandpass', freq: 1800, q: 2, gain: 0.3 }); // 推回
     }); },
-    hit: function () { play(function () { tone({ type: 'triangle', f0: 1900, f1: 1300, dur: 0.05, gain: 0.18 }); }); },
+    // 命中敌人：按武器分音色（k：武器槽号）。0 步枪脆、1 霰弹厚、2 冲锋枪密、3 射手枪沉、4 加特林连、5 火箭、6 磁轨
+    hit: function (k) { play(function () {
+      const sets = [
+        { t: 'triangle', f0: 1900, f1: 1300, g: 0.18 },
+        { t: 'triangle', f0: 900, f1: 400, g: 0.26 },
+        { t: 'triangle', f0: 2300, f1: 1500, g: 0.14 },
+        { t: 'triangle', f0: 1100, f1: 500, g: 0.24 },
+        { t: 'triangle', f0: 1500, f1: 900, g: 0.13 },
+        { t: 'triangle', f0: 500, f1: 200, g: 0.3 },
+        { t: 'triangle', f0: 1600, f1: 300, g: 0.28 },
+      ];
+      const s = sets[k] || sets[0];
+      tone({ type: s.t, f0: s.f0, f1: s.f1, dur: 0.05, gain: s.g });
+    }); },
+    headshot: function (k) { play(function () {
+      const base = [2600, 1500, 2900, 1800, 2400, 1100, 2000][k] || 2600;
+      tone({ type: 'triangle', f0: base, f1: base * 0.85, dur: 0.09, gain: 0.22 });
+      tone({ f0: base * 1.5, dur: 0.12, gain: 0.08, delay: 0.02 });
+    }); },
     headshot: function () { play(function () {
       tone({ type: 'triangle', f0: 2600, f1: 2200, dur: 0.09, gain: 0.22 });
       tone({ f0: 3900, dur: 0.12, gain: 0.08, delay: 0.02 });
@@ -2839,6 +2859,37 @@ const SFX = (function () {
       noise({ dur: 0.3, type: 'bandpass', freq: 1800, freqEnd: 300, q: 0.7, gain: 0.7 });
       noise({ dur: 0.5, type: 'lowpass', freq: 700, freqEnd: 90, gain: 0.6 });
       tone({ f0: 120, f1: 40, dur: 0.3, gain: 0.8 });
+    }); },
+    petShot: function (vol) { play(function () {
+      tone({ type: 'square', f0: 2400, f1: 1200, dur: 0.04, gain: 0.05 * vol });
+      noise({ dur: 0.04, type: 'highpass', freq: 5000, gain: 0.05 * vol });
+    }); },
+    // 被打：近战是钝击闷响，子弹是穿透的尖锐，爆炸是轰，箭是木头扎入
+    meleeHurt: function () { play(function () {
+      tone({ f0: 140, f1: 50, dur: 0.2, gain: 0.5 });
+      noise({ dur: 0.12, type: 'lowpass', freq: 500, freqEnd: 150, gain: 0.45 });
+      tone({ type: 'square', f0: 90, f1: 55, dur: 0.1, gain: 0.12 });
+    }); },
+    bulletHurt: function () { play(function () {
+      tone({ type: 'sawtooth', f0: 900, f1: 240, dur: 0.12, gain: 0.3 });
+      noise({ dur: 0.1, type: 'bandpass', freq: 2200, freqEnd: 600, q: 1.5, gain: 0.35 });
+    }); },
+    blastHurt: function () { play(function () {
+      tone({ f0: 80, f1: 30, dur: 0.4, gain: 0.6 });
+      noise({ dur: 0.35, type: 'lowpass', freq: 700, freqEnd: 90, gain: 0.55 });
+      addTrauma ? 0 : 0;
+    }); },
+    arrowHurt: function () { play(function () {
+      noise({ dur: 0.1, type: 'bandpass', freq: 700, q: 2, gain: 0.3 });
+      tone({ f0: 300, f1: 120, dur: 0.14, gain: 0.3 });
+    }); },
+    burnHurt: function () { play(function () {
+      noise({ dur: 0.25, type: 'bandpass', freq: 1400, freqEnd: 500, q: 0.8, gain: 0.22 });
+    }); },
+    playerArmorHit: function () { play(function () {
+      tone({ type: 'triangle', f0: 620, f1: 300, dur: 0.12, gain: 0.2 });
+      noise({ dur: 0.09, type: 'bandpass', freq: 1600, q: 2.5, gain: 0.2 });
+      tone({ f0: 240, f1: 130, dur: 0.12, gain: 0.14 });
     }); },
     bossRoar: function () { play(function () {
       tone({ type: 'sawtooth', f0: 70, f1: 38, dur: 0.7, gain: 0.35, attack: 0.05 });
@@ -3057,6 +3108,7 @@ function shoot() {
     if (hitsN) shotsHit++;
     addTracer(muzzleWorld, endPt);
     showHitmarker(anyKill ? 'kill' : 'hit');
+    SFX.hit(6);
     if (anyKill) SFX.kill();
   } else if (tally.size) {
     shotsHit++;
@@ -3073,7 +3125,7 @@ function shoot() {
       anyHead = anyHead || t.head;
     });
     showHitmarker(anyKill ? 'kill' : (anyHead ? 'head' : 'hit'));
-    if (anyKill) SFX.kill(); else if (anyHead) SFX.headshot(); else SFX.hit();
+    if (anyKill) SFX.kill(); else if (anyHead) SFX.headshot(curW); else SFX.hit(curW);
   }
 
   // 枪口、声音、震屏、弹壳
@@ -3789,8 +3841,24 @@ function updateProjectiles(dt) {
       const cy = Math.max(player.pos.y + 0.3, Math.min(player.pos.y + 1.6, pos.y));
       const dx = pos.x - player.pos.x, dy = pos.y - cy, dz = pos.z - player.pos.z;
       if (dx * dx + dy * dy + dz * dz < rad * rad) {
-        damagePlayer(pr.dmg, pos.clone().sub(pr.vel));
+        damagePlayer(pr.dmg, pos.clone().sub(pr.vel), pr.kind === 'arrow' ? 'arrow' : 'bullet');
         hit = true;
+      }
+    }
+    // 无人机的子弹：按到目标敌人的距离结算（它瞄的就是那一个，不用做整场射线）
+    if (!hit && pr.drone && pr.life > 0) {
+      for (let k = 0; k < enemies.length; k++) {
+        const en = enemies[k];
+        if (en.dead) continue;
+        const cy = Math.max(en.pos.y + 0.3, Math.min(en.pos.y + (en.height || 1.8) - 0.2, pos.y));
+        const dx = pos.x - en.pos.x, dy = pos.y - cy, dz = pos.z - en.pos.z;
+        const rr = (en.radius || 0.5) + 0.25;
+        if (dx * dx + dy * dy + dz * dz < rr * rr) {
+          const killed = damageEnemy(en, pr.dmg, false);
+          spawnDamageNumber(pos.clone(), pr.dmg, killed ? 'kill' : '');
+          hit = true;
+          break;
+        }
       }
     }
     if (!hit) {
@@ -3820,40 +3888,75 @@ function updateProjectiles(dt) {
 // 飞行不受碰撞影响，前方有掩体就抬高从上面过
 // ─────────────────────────────────────────────────────────────
 const pet = {
-  owned: false, speedLvl: 0, radiusLvl: 0, group: null, rotors: [], light: null,
+  owned: false, speedLvl: 0, radiusLvl: 0, gunLvl: 0, gunT: 0, target: null, group: null, rotors: [], light: null, gunBarrel: null, fancy: null,
   pos: new THREE.Vector3(0, 1.5, 33), vel: new THREE.Vector3(),
   target: null, carrying: null, retargetT: 0, spin: 0, status: '',
 };
 const PET_LIGHT_CYAN = emissive(0x0b2a38, 0x4dd0ff, 2.2, 0.3, 0.1);
 const PET_LIGHT_AMBER = emissive(0x3a2a00, 0xffb020, 2.4, 0.3, 0.1);
 function buildDrone() {
-  if (pet.group) { scene.add(pet.group); return; }
+  if (pet.group) { scene.add(pet.group); refreshDroneLook(); return; }
   const MD = {
-    body: std(0x2a3038, 0.5, 0.5), top: std(0x4dd0ff, 0.4, 0.3),
-    metal: std(0xc2ccd6, 0.3, 0.9), blade: std(0x1a1d22, 0.6, 0.2), eye: emissive(0x0b2a38, 0xffffff, 1.2, 0.3, 0.1),
+    body: std(0x323a44, 0.45, 0.55), stripe: std(0x4dd0ff, 0.4, 0.3),
+    metal: std(0xc2ccd6, 0.3, 0.9), blade: std(0x1a1d22, 0.6, 0.2), dark: std(0x22262c, 0.5, 0.6),
+    eye: emissive(0x0b2a38, 0xffffff, 1.4, 0.3, 0.1), glow: emissive(0x0b2a38, 0x4dd0ff, 2.2, 0.3, 0.1),
   };
+  pet.MD = MD;
   const g = new THREE.Group();
-  g.add(rbox(0.34, 0.12, 0.34, MD.body, 0, 0, 0));                 // 机身
-  g.add(rbox(0.20, 0.06, 0.20, MD.top, 0, 0.09, 0));               // 顶盖
-  pet.light = rbox(0.10, 0.03, 0.10, PET_LIGHT_CYAN, 0, -0.075, 0); g.add(pet.light);   // 底灯：待命青色、叼着东西琥珀色
-  g.add(rbox(0.07, 0.05, 0.03, MD.eye, 0, 0.0, -0.18));            // 摄像头
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (s) {
-    const arm = box(0.30, 0.03, 0.05, MD.metal, 0.15 * s[0], 0.02, 0.15 * s[1]);
-    arm.rotation.y = Math.atan2(s[1], s[0]);
-    g.add(arm, cyl(0.025, 0.025, 0.06, 8, MD.metal, 0.28 * s[0], 0.05, 0.28 * s[1]));
-    const rotor = cyl(0.13, 0.13, 0.012, 16, MD.blade, 0.28 * s[0], 0.09, 0.28 * s[1]);
-    rotor.castShadow = false;
-    g.add(rotor);
-    pet.rotors.push(rotor);
+  // 机身：宽扁的装甲船体，前尖后平，上下都有斜面
+  const hull = rbox(0.40, 0.11, 0.46, MD.body, 0, 0, 0); hull.scale.set(1, 1, 1); g.add(hull);
+  g.add(rbox(0.34, 0.05, 0.38, MD.stripe, 0, 0.08, 0.02));         // 识别色条
+  g.add(rbox(0.42, 0.04, 0.50, MD.dark, 0, -0.05, 0));             // 底板
+  const nose = rbox(0.30, 0.09, 0.14, MD.body, 0, 0, -0.26); nose.scale.set(0.85, 1, 1); g.add(nose);
+  pet.light = rbox(0.10, 0.03, 0.10, PET_LIGHT_CYAN, 0, -0.075, 0); g.add(pet.light);
+  // 摄像头球塔
+  g.add(hmesh(new THREE.SphereGeometry(0.06, 10, 8), MD.dark, 0, 0.07, -0.17));
+  g.add(rbox(0.09, 0.05, 0.03, MD.eye, 0, 0.07, -0.21));
+  // 侧滑轨 + 翼尖小灯
+  [-1, 1].forEach(function (sd) {
+    g.add(rbox(0.04, 0.06, 0.36, MD.metal, 0.21 * sd, 0.01, 0.02));
+    g.add(rbox(0.02, 0.02, 0.02, MD.glow, 0.225 * sd, 0.01, 0.19));
   });
+  // 四个倾斜旋翼臂（外倾 12°，比直上直下好看）
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (s) {
+    const pivot = grp(g, 0.16 * s[0], 0.04, 0.16 * s[1]);
+    const arm = box(0.26, 0.025, 0.045, MD.metal, 0.11 * s[0], 0.02, 0.11 * s[1]);
+    arm.rotation.y = Math.atan2(s[1], s[0]) + 0.35 * s[0];
+    pivot.add(arm);
+    const motor = cyl(0.045, 0.05, 0.05, 8, MD.dark, 0.20 * s[0], 0.06, 0.20 * s[1]);
+    motor.rotation.z = -0.21 * s[0]; motor.rotation.x = 0.21 * s[1];
+    pivot.add(motor);
+    const rotor = cyl(0.14, 0.14, 0.012, 16, MD.blade, 0.225 * s[0], 0.10, 0.225 * s[1]);
+    rotor.rotation.z = -0.21 * s[0]; rotor.rotation.x = 0.21 * s[1];
+    rotor.castShadow = false;
+    pivot.add(rotor);
+    pet.rotors.push(rotor);
+    const tip = rbox(0.03, 0.02, 0.03, MD.glow, 0.265 * s[0], 0.10, 0.265 * s[1]);
+    pivot.add(tip);
+  });
+  // 武装模块：机身下面挂一根双管小炮（有武装时才展开）
+  const gunPod = grp(g, 0, -0.10, -0.08);
+  [-0.05, 0.05].forEach(function (x) { gunPod.add(cyl(0.022, 0.022, 0.22, 8, MD.metal, x, 0, -0.10).rotateX(Math.PI / 2)); });
+  gunPod.add(rbox(0.16, 0.06, 0.10, MD.dark, 0, 0, -0.02));
+  pet.gunBarrel = gunPod;
+  g.add(gunPod);
   g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
   pet.group = g;
   scene.add(g);
+  refreshDroneLook();
+}
+// 武装等级 0/1/2：0 没炮，1 单管，2 双管；造型随等级展开
+function refreshDroneLook() {
+  if (!pet.gunBarrel) return;
+  pet.gunBarrel.children.forEach(function (c) { c.visible = pet.gunLvl > 0; });
+  if (pet.gunLvl >= 2 && pet.gunBarrel.children.length > 2) pet.gunBarrel.children[1].visible = true;
+  if (pet.gunLvl === 1 && pet.gunBarrel.children.length > 2) pet.gunBarrel.children[1].visible = false;
+  pet.gunBarrel.visible = pet.gunLvl > 0;
 }
 function removePet() {
   if (pet.group) scene.remove(pet.group);
   pet.owned = false; pet.target = null; pet.carrying = null;
-  pet.speedLvl = 0; pet.radiusLvl = 0;
+  pet.speedLvl = 0; pet.radiusLvl = 0; pet.gunLvl = 0; pet.gunT = 0; pet.target = null;
   pet.pos.set(0, 1.5, 33); pet.vel.set(0, 0, 0);
   el.petStatus.textContent = ''; el.petStatus.classList.remove('show');
 }
@@ -3892,12 +3995,17 @@ function updatePet(dt) {
   const radius = pc.baseRadius + pc.radiusPerLevel * pet.radiusLvl;
 
   // 默认待在玩家身后左侧
-  _petGoal.set(player.pos.x + Math.sin(yaw) * 1.6, player.pos.y + 1.5, player.pos.z + Math.cos(yaw) * 1.6);
+  // 待命点：右后方 2.6 米、高 2.55 米——在越肩镜头画面右上角之外，不挡准星
+  _petGoal.set(
+    player.pos.x + Math.cos(yaw) * 0.9 + Math.sin(yaw) * 2.4,
+    player.pos.y + 2.55,
+    player.pos.z - Math.sin(yaw) * 0.9 + Math.cos(yaw) * 2.4
+  );
   let goalY = _petGoal.y;
 
   if (pet.carrying) {
     petStatus('送回中');
-    _petGoal.copy(player.pos); goalY = player.pos.y + 1.3;
+    _petGoal.copy(player.pos); goalY = player.pos.y + 1.6;
     if (Math.hypot(pet.pos.x - player.pos.x, pet.pos.z - player.pos.z) < 1.3) deliverPickup();
   } else {
     // 半秒挑一次目标：离玩家最近的、现在用得上的掉落
@@ -3935,6 +4043,35 @@ function updatePet(dt) {
   pet.vel.lerp(_petWant, Math.min(1, dt * 4));
   pet.pos.addScaledVector(pet.vel, dt);
   pet.pos.y += (goalY - pet.pos.y) * Math.min(1, dt * 3);
+
+  // 武装模块：有等级且第 combatFromWave 波之后，朝 14 米内最近的敌人开电光弹
+  if (pet.gunLvl > 0 && waveIndex >= pc.combatFromWave && state === 'playing') {
+    let tgt = pet.target;
+    if (!tgt || tgt.dead || !tgt.pos || tgt.pos.distanceTo(pet.pos) > pc.gunRange + 1) {
+      tgt = null; let bd = (pc.gunRange + 1) * (pc.gunRange + 1);
+      for (let i = 0; i < enemies.length; i++) {
+        const en = enemies[i];
+        if (en.dead) continue;
+        const d = en.pos.distanceToSquared(pet.pos);
+        if (d < bd) { bd = d; tgt = en; }
+      }
+      pet.target = tgt;
+    }
+    if (tgt) {
+      pet.gunT -= dt;
+      if (pet.gunT <= 0) {
+        pet.gunT = pc.fireInterval;
+        const dmg = (pc.gunDps + pc.gunDpsPerLevel * (pet.gunLvl - 1)) * pc.fireInterval;
+        const from = pet.pos.clone().setY(pet.pos.y - 0.1);
+        const to = tgt.pos.clone().setY(tgt.pos.y + 1.1);
+        fireBullet(from, to, 55, dmg);
+        projectiles[projectiles.length - 1].drone = true;   // 标记：这颗要检查敌人
+        addTracer(from, to);
+        SFX.petShot(Math.max(0.15, 1 - pet.pos.distanceTo(player.pos) / 30));
+        petStatus('交战中');
+      }
+    }
+  }
 
   // 姿态：机头对着要去的地方，前后左右随速度微倾；旋翼常转
   pet.group.position.copy(pet.pos);
@@ -4220,7 +4357,7 @@ function updateStorm(dt) {
       spawnImpact(new THREE.Vector3(m.x, 0.2, m.z), null, 0xdff0ff, 12);
       const dP = Math.hypot(player.pos.x - m.x, player.pos.z - m.z);
       if (dP < S.radius && player.alive && !(upg.rod || fx.rod > 0)) {
-        damagePlayer(S.damage + waveIndex * 0.5, new THREE.Vector3(m.x, 0, m.z));
+        damagePlayer(S.damage + waveIndex * 0.5, new THREE.Vector3(m.x, 0, m.z), 'blast');
         addTrauma(0.35);
       }
       enemies.slice().forEach(function (e) {
@@ -4599,6 +4736,10 @@ const SHOP_GEAR = [
       show: function () { return pet.owned; },
       level: function () { return pet.speedLvl; }, cost: function () { return price(80, pet.speedLvl); },
       buy: function () { pet.speedLvl++; } },
+    { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波激活）', max: 2,
+      show: function () { return pet.owned; },
+      level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
+      buy: function () { pet.gunLvl++; refreshDroneLook(); } },
     { name: '拾取半径', desc: '拾取半径 +' + CFG.pet.radiusPerLevel + ' 米', max: 2,
       show: function () { return pet.owned; },
       level: function () { return pet.radiusLvl; }, cost: function () { return price(80, pet.radiusLvl); },
@@ -5305,7 +5446,7 @@ function updateDino(e, dist, dt) {
     e.dinoStateT -= dt;
     if (!e.chargeHit && dist < 3.2) {
       e.chargeHit = true;
-      damagePlayer(D.chargeDamage, e.pos);
+      damagePlayer(D.chargeDamage, e.pos, 'melee');
       player.vel.y = Math.max(player.vel.y, 5);
     }
     if (e.dinoStateT <= 0) { e.dinoState = null; e.chargeCd = D.chargeCooldown; }
@@ -5313,7 +5454,7 @@ function updateDino(e, dist, dt) {
   }
   if (e.tailCd <= 0 && dist < D.tailRange) {
     e.tailCd = D.tailCooldown;
-    damagePlayer(D.tailDamage, e.pos);
+    damagePlayer(D.tailDamage, e.pos, 'melee');
     addTrauma(0.3);
     notice('恐龙甩尾，别贴太近', '#ff6b6b');
     return;
@@ -5515,7 +5656,7 @@ function updateShockwaves(dt) {
       const d = Math.hypot(player.pos.x - s.x, player.pos.z - s.z);
       if (Math.abs(d - s.r) < 0.9 && player.onGround && Math.abs(player.pos.y - s.y) < 1.0) {
         s.hit = true;
-        damagePlayer(CFG.boss.slamDamage + waveIndex, new THREE.Vector3(s.x, 0, s.z));
+        damagePlayer(CFG.boss.slamDamage + waveIndex, new THREE.Vector3(s.x, 0, s.z), 'blast');
         const nx = (player.pos.x - s.x) / Math.max(0.01, d), nz = (player.pos.z - s.z) / Math.max(0.01, d);
         player.vel.x += nx * 9; player.vel.z += nz * 9; player.vel.y = Math.max(player.vel.y, 4);   // 击退
       }
@@ -5552,7 +5693,7 @@ function updateBoss(e, dist, sameLevel, dt) {
     e.stateT -= dt;
     if (!e.chargeHit && dist < 1.8 && sameLevel) {
       e.chargeHit = true;
-      damagePlayer(B.chargeDamage + waveIndex, e.pos);
+      damagePlayer(B.chargeDamage + waveIndex, e.pos, 'melee');
       player.vel.addScaledVector(e.chargeDir, 10); player.vel.y = Math.max(player.vel.y, 4);
     }
     if (e.stateT <= 0) e.bossState = null;
@@ -5881,11 +6022,11 @@ function updateEnemies(dt) {
       if (e.dead) continue;                      // 自爆兵把自己炸没了
     } else if (e.type === 'shield' && dist < CFG.shield.bashRange && sameLevel && now >= e.nextAttack) {
       e.nextAttack = now + CFG.shield.bashCooldown;
-      damagePlayer(CFG.shield.shieldBash + waveIndex, e.pos);
+      damagePlayer(CFG.shield.shieldBash + waveIndex, e.pos, 'melee');
       e.attackAnim = 1;
     } else if (dist < E.attackRange && sameLevel && now >= e.nextAttack) {
       e.nextAttack = now + E.attackCooldown;
-      damagePlayer(E.attackDamage + waveIndex, e.pos);
+      damagePlayer(E.attackDamage + waveIndex, e.pos, 'melee');
       e.attackAnim = 1;
     }
 
@@ -6237,7 +6378,7 @@ function damagePlayer(amount, srcPos, kind) {
     const absorbed = Math.min(player.armor, amount * CFG.armor.absorb);
     player.armor -= absorbed;
     amount -= absorbed;
-    SFX.armorHit();
+    SFX.playerArmorHit();
   }
   player.health -= amount;
   player.lastHitTime = now;
@@ -6246,7 +6387,12 @@ function damagePlayer(amount, srcPos, kind) {
   el.damage.style.opacity = fire ? Math.min(0.5, 0.25 + amount / 60) : Math.min(0.95, 0.45 + amount / 40);
   if (!fire) showDamageDir(srcPos);
   addTrauma(fire ? 0.03 : 0.3 + amount / 60);
-  if (!fire || now - fireSndT > 0.6) { SFX.hurt(); fireSndT = now; }
+  if (fire) { if (now - fireSndT > 0.6) { SFX.burnHurt(); fireSndT = now; } }
+  else if (kind === 'melee') SFX.meleeHurt();
+  else if (kind === 'bullet') SFX.bulletHurt();
+  else if (kind === 'blast') SFX.blastHurt();
+  else if (kind === 'arrow') SFX.arrowHurt();
+  else SFX.hurt();
   updateHUD();
   if (player.health <= 0) {
     const ws = cardSlotFor('wind');
