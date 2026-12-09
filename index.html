@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ARENA — 第三人称射击原型</title>
 <style>
@@ -173,19 +174,21 @@
     color: #ffd24d; font-variant-numeric: tabular-nums; }
   .dn.coin { color: #ffd24d; font-size: 15px; }
 
-  /* 补给站（波次间商店：按已携带枪支与能力分页签切换，单屏紧凑不翻页） */
+  /* 补给站（固定长宽、单屏不滚动、切页不跳动） */
   #shop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(6,9,14,.82); backdrop-filter: blur(5px); z-index: 5; }
-  #shop .panel { width: min(940px, calc(100vw - 32px)); max-height: calc(100vh - 28px); overflow: auto;
+  #shop .panel { width: min(940px, calc(100vw - 32px)); height: min(540px, calc(100vh - 28px)); overflow: hidden;
+    display: flex; flex-direction: column;
     padding: 20px 24px; background: rgba(18,24,33,.96); border: 1px solid rgba(255,255,255,.14);
     box-shadow: 0 20px 60px rgba(0,0,0,.55); }
-  .shop-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 14px; }
-  .shop-head h2 { font-size: 22px; letter-spacing: .12em; }
+  .shop-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; flex: 0 0 auto; }
+  .shop-head h2 { font-size: 22px; letter-spacing: .12em; display: inline-flex; align-items: baseline; gap: 8px; }
+  .shop-head h2 .ver { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--accent); opacity: .85; }
   .shop-head .sub { opacity: .62; font-size: 12px; margin-top: 3px; }
   #shopCoins { color: #ffd24d; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #shopTabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; padding-bottom: 12px;
-    border-bottom: 1px solid rgba(255,255,255,.10); }
-  .shoptab { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px;
+  #shopTabs { display: flex; flex-wrap: nowrap; gap: 6px; margin-bottom: 12px; padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255,255,255,.10); flex: 0 0 auto; overflow-x: auto; }
+  .shoptab { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; white-space: nowrap;
     font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; color: rgba(232,238,245,.75);
     background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); transition: .12s; }
   .shoptab:hover { background: rgba(255,255,255,.09); color: #fff; }
@@ -193,40 +196,42 @@
   .shoptab .slotno { font-size: 10px; padding: 1px 5px; background: rgba(255,255,255,.10); color: var(--accent); font-weight: 700; }
   .shoptab .dot { width: 6px; height: 6px; border-radius: 50%; background: #ffd24d; }
   .shoptab.armory { margin-left: auto; }
+  .shop-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
   #loadoutRow { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .loname { font-size: 12px; letter-spacing: .14em; opacity: .72; white-space: nowrap; }
+  .loname { font-size: 12px; letter-spacing: .12em; opacity: .72; white-space: nowrap; }
   #bagSlots { display: flex; gap: 8px; flex-wrap: wrap; }
-  .bagslot { display: flex; gap: 8px; align-items: baseline; padding: 7px 12px; font: inherit; font-size: 13px; cursor: pointer;
+  .bagslot { display: flex; gap: 8px; align-items: baseline; padding: 6px 11px; font: inherit; font-size: 12.5px; cursor: pointer;
     color: var(--hud); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.16); }
   .bagslot b { font-size: 11px; opacity: .6; }
   .bagslot.sel { border-color: var(--accent); color: var(--accent); background: rgba(77,208,255,.10); }
-  #bagList { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; }
-  .bagitem { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; font: inherit; text-align: left; cursor: pointer;
+  #bagList { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 720px) { #bagList { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .bagitem { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; font: inherit; text-align: left; cursor: pointer;
     color: var(--hud); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.14); }
   .bagitem:hover:not(:disabled) { border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.08); }
-  .bagitem b { font-size: 13px; }
+  .bagitem b { font-size: 12.5px; }
   .bagitem span { font-size: 11px; opacity: .65; }
   .bagitem.on { border-color: var(--ok); background: rgba(102,224,138,.08); }
   .bagitem.on span { color: var(--ok); opacity: .95; }
   .bagitem.locked { opacity: .45; cursor: default; }
-  #shopCols { min-height: 215px; }
-  .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #shopCols { flex: 0 0 auto; }
+  .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   @media (max-width: 680px) { .shop-grid { grid-template-columns: 1fr; } }
-  .shop-sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .shop-sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; }
   .shop-sec-head h3 { font-size: 13px; letter-spacing: .16em; opacity: .85; font-weight: 700; }
   .shop-sec-head span { font-size: 12px; opacity: .55; }
-  .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; padding: 10px 12px;
+  .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 12px;
     background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
-  .shop-item .nm { font-weight: 600; font-size: 14px; }
-  .shop-item .ds { font-size: 12px; opacity: .66; }
+  .shop-item .nm { font-weight: 600; font-size: 13.5px; }
+  .shop-item .ds { font-size: 11.5px; opacity: .66; }
   .pips { display: flex; gap: 3px; margin-top: 3px; }
   .pips i { width: 14px; height: 4px; background: rgba(255,255,255,.15); }
   .pips i.on { background: var(--accent); }
-  .shop-item button { grid-row: 1 / span 3; grid-column: 2; align-self: center; min-width: 78px; padding: 8px 10px;
+  .shop-item button { grid-row: 1 / span 3; grid-column: 2; align-self: center; min-width: 76px; padding: 7px 10px;
     font: inherit; font-weight: 700; color: #1a1300; background: #ffd24d; border: 0; cursor: pointer; }
   .shop-item button:disabled { background: rgba(255,255,255,.1); color: rgba(255,255,255,.4); cursor: default; }
   .shop-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
-    margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.10); }
+    margin-top: auto; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.10); flex: 0 0 auto; }
   #shopQuick { display: flex; flex-wrap: wrap; gap: 8px; }
   .quickbtn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; font: inherit; font-size: 12px;
     font-weight: 600; cursor: pointer; color: var(--hud); background: rgba(255,255,255,.06);
@@ -295,14 +300,16 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站</h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.5</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
-    <div id="shopCols"></div>
-    <div id="armoryWrap" class="hidden">
-      <div id="loadoutRow"><div class="loname">装备栏（4 格）· 先选槽位再点枪械</div><div id="bagSlots"></div></div>
-      <div id="bagList"></div>
+    <div class="shop-body">
+      <div id="shopCols"></div>
+      <div id="armoryWrap" class="hidden">
+        <div id="loadoutRow"><div class="loname">装备栏（4 格）· 先选槽位再点枪械</div><div id="bagSlots"></div></div>
+        <div id="bagList"></div>
+      </div>
     </div>
     <div class="shop-foot">
       <div id="shopQuick"></div>
@@ -314,7 +321,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.5</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
