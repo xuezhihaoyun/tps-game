@@ -121,6 +121,7 @@
   #bossname { font-size: 12px; letter-spacing: .25em; color: #ff6b6b; text-align: center; margin-bottom: 4px; }
   #bosstrack { height: 8px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,107,107,.5); }
   #bossfill { height: 100%; width: 100%; transform-origin: left center; background: linear-gradient(90deg, #ff3b3b, #ff8a3d); }
+  #stormFlash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: rgba(220,240,255,.75); }
   #fireTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s;
     background: radial-gradient(ellipse at center, rgba(255,120,30,0.04) 30%, rgba(200,50,10,0.45) 100%); }
   #slowTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
@@ -207,6 +208,7 @@
   <div id="goggleTint"></div>
   <div id="slowTint"></div>
   <div id="fireTint"></div>
+  <div id="stormFlash"></div>
   <div id="crosshair">
     <div class="ch-t"></div><div class="ch-b"></div>
     <div class="ch-l"></div><div class="ch-r"></div>
@@ -284,7 +286,7 @@
       <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
       <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
       <div><b>Q</b></div><span>全屏</span>
-      <div><b>1 – 6</b></div><span>切换已解锁的枪（滚轮也可以；后三把靠枪械箱和 Boss 掉落解锁）</span>
+      <div><b>1 – 7</b></div><span>切换已解锁的枪（滚轮也可以；后四把靠枪械箱和 Boss 掉落解锁）</span>
       <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
       <div><b>M</b></div><span>静音</span>
       <div><b>Esc</b></div><span>暂停</span>
@@ -382,6 +384,15 @@ const CFG = {
       recoil: 0.04, kick: 0.55,
       explosive: { radius: 5.5, damage: 260, playerDamage: 50 },
     },
+    // 第 30 波的 Boss 掉落。蓄力一枪打穿一条线上的所有敌人，备弹很少
+    {
+      name: 'ARC-3 RAIL', short: '磁轨炮', accent: 0x7fd8ff, auto: false, unlockWave: 30, magPerLevel: 1,
+      rpm: 45, damage: 300, pellets: 1, headshotMul: 2.0, range: 220, falloff: 0, armorPen: 0.8,
+      magSize: 2, reserveStart: 8, reserveMax: 16, reloadTime: 2.8,
+      spreadHip: 0.01, spreadAds: 0.001, spreadMove: 0.02,
+      bloomPerShot: 0, bloomMax: 0,
+      recoil: 0.02, kick: 0.42, pierce: true,
+    },
   ],
   enemy: {
     radius: 0.45, height: 1.8,
@@ -446,9 +457,13 @@ const CFG = {
     apmag:   { name: '穿甲弹匣', short: '穿甲弹匣', dur: 8, color: '#ffb020' },
     stim:    { name: '兴奋剂', short: '兴奋剂', dur: 8, color: '#ff6bd6' },
     suit:    { name: '隔热服', short: '隔热服', dur: 10, color: '#ff8a3d' },
+    rod:     { name: '避雷针', short: '避雷针', dur: 10, color: '#9fd0ff' },
   },
   // 关卡阶段：敌人护甲、夜战、沼泽从这几波开始，来了就不退。每个难题都有对应的破解道具
-  modes: { armorWave: 5, nightWave: 10, swampWave: 14, canisterWave: 5, swampSlow: 0.12, nightVisionK: 0.45, heatWave: 18 },
+  modes: { armorWave: 5, nightWave: 10, swampWave: 14, canisterWave: 5, swampSlow: 0.12, nightVisionK: 0.45, heatWave: 18, stormWave: 28 },
+  // 雷雨：第 28 波起。天上不定时打雷，落雷前地上先亮一个蓝圈，一秒多后劈下来。
+  // 一直动就能躲；避雷针（道具或永久）能让雷只劈敌人
+  storm: { interval: 3.2, telegraph: 1.15, radius: 2.6, damage: 34, enemyDamage: 90, nearPlayer: 0.6, darkK: 0.42 },
   // 高温：第 18 波起地面起火，火区每波换位置，站在里面持续掉血、离开后还会烧两秒；敌人地面兵也会被烧
   fire: { zones: 6, dps: 9, enemyDps: 20, burnDps: 3, burnTime: 2 },
   // 喷火兵：第 18 波起。贴近了朝你喷火（扇形、持续掉血），背上的油罐从背后打爆会把它自己炸死
@@ -1539,9 +1554,25 @@ function buildHuman(M, opt, group) {
   const rktFlash = makeFlash(0.16, 0.40); rktFlash.position.set(0, 0, -0.86); rkt.add(rktFlash);
   rkt.visible = false;
 
-  // 六把枪挂在同一个挂点上，后坐/换枪/换弹动画统一作用在挂点
+  // ── 磁轨炮 ARC-3：两根平行导轨、中间蓝色电弧、后置电容，青蓝识别色 ──
+  const MA = { accent: std(0x7fd8ff, 0.4, 0.5), coil: emissive(0x0b2a38, 0x7fd8ff, 2.2, 0.3, 0.2) };
+  const rail = new THREE.Group();
+  rail.add(rbox(0.10, 0.12, 0.50, M.gunA, 0, 0, 0.02));                                  // 机匣
+  rail.add(rbox(0.03, 0.03, 1.10, M.metal, -0.05, 0.04, -0.55));                          // 左导轨
+  rail.add(rbox(0.03, 0.03, 1.10, M.metal, 0.05, 0.04, -0.55));                           // 右导轨
+  rail.add(rbox(0.10, 0.02, 1.00, MA.coil, 0, 0.04, -0.55));                              // 中间电弧
+  [0, -0.35, -0.70].forEach(function (z) { rail.add(cyl(0.055, 0.055, 0.05, 10, MA.accent, 0, 0.04, z).rotateX(Math.PI / 2)); });
+  rail.add(rbox(0.12, 0.16, 0.22, MA.accent, 0, -0.02, 0.30));                            // 后置电容
+  rail.add(rbox(0.05, 0.11, 0.06, M.gunA, 0, -0.11, 0.12));                               // 握把
+  rail.add(rbox(0.04, 0.10, 0.10, M.dark, 0, 0.12, -0.10));                               // 瞄具
+  rail.add(rbox(0.02, 0.02, 0.02, MA.coil, 0, 0.17, -0.14));
+  const railMuzzle = new THREE.Object3D(); railMuzzle.position.set(0, 0.04, -1.12); rail.add(railMuzzle);
+  const railFlash = makeFlash(0.13, 0.46); railFlash.position.set(0, 0.04, -1.18); rail.add(railFlash);
+  rail.visible = false;
+
+  // 七把枪挂在同一个挂点上，后坐/换枪/换弹动画统一作用在挂点
   const mount = new THREE.Group();
-  mount.add(gun, sg, smg, dmr, gat, rkt);   // 顺序＝武器槽顺序：步枪、霰弹、冲锋、射手、加特林、火箭
+  mount.add(gun, sg, smg, dmr, gat, rkt, rail);   // 顺序＝武器槽顺序：步枪、霰弹、冲锋、射手、加特林、火箭、磁轨
   armR.hand.add(mount);
   mount.position.set(0, -0.06, -0.14);
 
@@ -1581,6 +1612,8 @@ function buildHuman(M, opt, group) {
         att: { baseMag: gatBox0, mag: gatBoxes, dmg: gatBand, rof: gatChip, stab: gatBrake } },
       { group: rkt, muzzle: rktMuzzle, flash: rktFlash,
         att: { baseMag: null, mag: [], dmg: null, rof: null, stab: null } },
+      { group: rail, muzzle: railMuzzle, flash: railFlash,
+        att: { baseMag: null, mag: [], dmg: rail.add ? null : null, rof: null, stab: null } },
     ],
   };
 
@@ -1641,6 +1674,7 @@ document.addEventListener('keydown', function (e) {
   if (e.code === 'Digit4') switchWeapon(3);
   if (e.code === 'Digit5') switchWeapon(4);
   if (e.code === 'Digit6') switchWeapon(5);
+  if (e.code === 'Digit7') switchWeapon(6);
   if (e.code === 'KeyV') useCard(0);                        // V 第 1 格、B 第 2 格
   if (e.code === 'KeyB') useCard(1);
   if (e.code === 'KeyQ') toggleFullscreen();
@@ -2505,6 +2539,19 @@ const SFX = (function () {
       noise({ dur: 1.2, type: 'lowpass', freq: 1200, freqEnd: 500, gain: 0.35 * vol, attack: 0.05 });
       noise({ dur: 1.2, type: 'bandpass', freq: 2600, q: 0.6, gain: 0.15 * vol, attack: 0.1 });
     }); },
+    rail: function () { play(function () {
+      tone({ type: 'sawtooth', f0: 1800, f1: 240, dur: 0.35, gain: 0.3 });
+      noise({ dur: 0.4, type: 'bandpass', freq: 4200, freqEnd: 700, q: 2, gain: 0.4 });
+      tone({ f0: 70, f1: 40, dur: 0.3, gain: 0.45 });
+    }); },
+    thunderFar: function () { play(function () {
+      noise({ dur: 0.5, type: 'lowpass', freq: 220, freqEnd: 60, gain: 0.12 });
+    }); },
+    thunder: function (vol) { play(function () {
+      noise({ dur: 0.9, type: 'lowpass', freq: 900, freqEnd: 50, gain: 0.7 * vol });
+      tone({ f0: 60, f1: 30, dur: 0.6, gain: 0.5 * vol });
+      noise({ dur: 0.12, type: 'highpass', freq: 4000, gain: 0.4 * vol });
+    }); },
     rocket: function () { play(function () {
       noise({ dur: 0.3, type: 'bandpass', freq: 1800, freqEnd: 300, q: 0.7, gain: 0.7 });
       noise({ dur: 0.5, type: 'lowpass', freq: 700, freqEnd: 90, gain: 0.6 });
@@ -2694,6 +2741,35 @@ function shoot() {
     shotsHit++;
     showHitmarker('hit');
     addTrauma(0.5);
+  } else if (W.pierce) {
+    // 磁轨炮：射线穿过一整排敌人，撞到实体墙才停
+    const dir0 = baseDir.clone();
+    raycaster.ray.set(origin, dir0);
+    const all = raycaster.intersectObjects(targets, false);
+    const seen = new Set();
+    let anyKill = false, hitsN = 0, endPt = origin.clone().addScaledVector(dir0, W.range);
+    for (let i = 0; i < all.length; i++) {
+      const h = all[i], ud = h.object.userData;
+      if (ud && ud.enemy && !ud.enemy.dead) {
+        if (seen.has(ud.enemy)) continue;
+        seen.add(ud.enemy); hitsN++;
+        let dmg = W.damage * (ud.head ? W.headshotMul : ud.mul);
+        dmg *= 1 - enemyArmor() * (1 - Math.max(playerPen(), W.armorPen || 0));   // 磁轨炮几乎无视护甲
+        if (ud.enemy.type === 'shield') dmg *= 0.35;          // 盾牌挡不住穿甲弹，但也削一点
+        const killed = damageEnemy(ud.enemy, dmg, ud.head);
+        spawnDamageNumber(h.point, dmg, killed ? 'kill' : (ud.head ? 'head' : ''));
+        anyKill = anyKill || killed;
+        continue;
+      }
+      endPt = h.point;                                        // 撞到实体，停下
+      spawnImpact(h.point, h.face ? h.face.normal : null, 0xcfd6df, 3);
+      if (ud.barrel) hitBarrel(ud.barrel, W.damage);
+      break;
+    }
+    if (hitsN) shotsHit++;
+    addTracer(muzzleWorld, endPt);
+    showHitmarker(anyKill ? 'kill' : 'hit');
+    if (anyKill) SFX.kill();
   } else if (tally.size) {
     shotsHit++;
     let anyKill = false, anyHead = false;
@@ -2719,7 +2795,7 @@ function shoot() {
   muzzleLight.position.copy(muzzleWorld);
   muzzleLight.intensity = W.pellets > 1 ? 12 : 6;
   recoilAmt = Math.min(1.6, recoilAmt + (W.pellets > 1 ? 1.5 : 0.8));
-  if (W.explosive) { SFX.rocket(); pumpAnim = 0; } else if (W.pellets > 1) { SFX.shotgun(); pumpAnim = 1; } else SFX.rifle();
+  if (W.pierce) { SFX.rail(); pumpAnim = 0; } else if (W.explosive) { SFX.rocket(); pumpAnim = 0; } else if (W.pellets > 1) { SFX.shotgun(); pumpAnim = 1; } else SFX.rifle();
   addTrauma(W.kick);
   weapon.bloom = Math.min(W.bloomMax, weapon.bloom + W.bloomPerShot);
   ejectCasing(W.pellets > 1);
@@ -3573,8 +3649,8 @@ function updatePet(dt) {
 // 每个难题都有破解道具：穿甲弹匣、夜视护目镜、涉水靴，从场上的工具罐里随机开出来，
 // 两格道具栏按 F / G 使用；商店另有永久版。新难题出现时横幅加一句怎么解
 // ─────────────────────────────────────────────────────────────
-const modes = { armor: false, night: false, swamp: false, heat: false };
-const fx = { goggles: 0, boots: 0, apmag: 0, stim: 0, suit: 0 };      // 正在生效的道具，剩余秒数
+const modes = { armor: false, night: false, swamp: false, heat: false, storm: false };
+const fx = { goggles: 0, boots: 0, apmag: 0, stim: 0, suit: 0, rod: 0 };      // 正在生效的道具，剩余秒数
 const streak = { n: 0, t: -99 };                            // 连杀：每杀一个加一层破甲，被打中清零
 player.items = [null, null];
 const swampZones = [];
@@ -3600,7 +3676,7 @@ function giveItem(id) {
 }
 // 开罐随机出一件，当前用得上的更可能出现
 function randomItemId() {
-  const w = { goggles: modes.night ? 6 : 1, boots: modes.swamp ? 6 : 1, apmag: modes.armor ? 4 : 0, stim: 2, suit: modes.heat ? 6 : 0.5 };
+  const w = { goggles: modes.night ? 6 : 1, boots: modes.swamp ? 6 : 1, apmag: modes.armor ? 4 : 0, stim: 2, suit: modes.heat ? 6 : 0.5, rod: modes.storm ? 6 : 0.3 };
   let total = 0; for (const k in w) total += w[k];
   let r = Math.random() * total;
   for (const k in w) { r -= w[k]; if (r <= 0) return k; }
@@ -3613,6 +3689,7 @@ function useItem(slot) {
   if (id === 'goggles' && !modes.night) { notice('现在用不上护目镜，夜战再开', '#9fb0c0'); return; }
   if (id === 'boots' && !modes.swamp) { notice('现在用不上涉水靴，进了泥地再开', '#9fb0c0'); return; }
   if (id === 'suit' && !modes.heat) { notice('现在用不上隔热服，起火再开', '#9fb0c0'); return; }
+  if (id === 'rod' && !modes.storm) { notice('现在用不上避雷针，打雷再开', '#9fb0c0'); return; }
   player.items[slot] = null;
   fx[id] = CFG.items[id].dur;
   SFX.unlock();
@@ -3751,6 +3828,98 @@ function fireTick(amount) {
   if (fireAcc >= 1) { const a = fireAcc; fireAcc = 0; damagePlayer(a, null, 'fire'); }
 }
 
+// 雷雨：落雷前先在地面亮一个扩大的蓝圈，一秒多后劈下来。一直动就能躲
+const stormMarks = [];
+let stormTimer = 0, stormGroup = null;
+const STORM_MARK_GEO = new THREE.RingGeometry(0.9, 1.0, 40);
+const STORM_MARK_MAT = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const STORM_BOLT_MAT = new THREE.MeshBasicMaterial({ color: 0xdff0ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+const STORM_BOLT_GEO = new THREE.CylinderGeometry(0.10, 0.06, 1, 5, 1, true);
+STORM_BOLT_GEO.userData.shared = true;
+const stormLight = new THREE.PointLight(0xcfe4ff, 0, 40);
+scene.add(stormLight);
+function buildStorm() { stormTimer = 1.5; }
+function removeStorm() {
+  stormMarks.forEach(function (m) { scene.remove(m.ring); if (m.bolt) scene.remove(m.bolt); });
+  stormMarks.length = 0;
+  stormTimer = 0;
+  stormLight.intensity = 0;
+  if (stormGroup) { scene.remove(stormGroup); stormGroup = null; }
+}
+function stormTarget() {
+  const S = CFG.storm;
+  const safe = upg.rod || fx.rod > 0;
+  if (!safe && Math.random() < S.nearPlayer) {
+    // 六成概率落在你附近 2 到 8 米
+    const a = Math.random() * 6.283, r = Math.random() * 2.0;      // 就落在你脚下附近，逼你走开
+    return new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
+  }
+  // 否则劈敌人（没敌人就随机远处的空地）
+  if (enemies.length) {
+    const e = enemies[Math.floor(Math.random() * enemies.length)];
+    return new THREE.Vector3(e.pos.x, 0, e.pos.z);
+  }
+  const a = Math.random() * 6.283, r = 6 + Math.random() * 14;
+  return new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r);
+}
+function spawnStormMark() {
+  const S = CFG.storm;
+  const p = stormTarget();
+  const ring = new THREE.Mesh(STORM_MARK_GEO, STORM_MARK_MAT.clone());
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(p.x, 0.05, p.z);
+  ring.scale.setScalar(S.radius * 0.5);
+  scene.add(ring);
+  stormMarks.push({ x: p.x, z: p.z, t: 0, ring: ring, bolt: null, hit: false });
+  SFX.thunderFar();
+}
+function updateStorm(dt) {
+  if (!modes.storm) return;
+  const S = CFG.storm;
+  stormTimer -= dt;
+  if (stormTimer <= 0) { stormTimer = S.interval * (0.8 + Math.random() * 0.4); spawnStormMark(); }
+  for (let i = stormMarks.length - 1; i >= 0; i--) {
+    const m = stormMarks[i];
+    m.t += dt;
+    if (m.t < S.telegraph) {
+      // 预警：圈从内往外扩，越靠近落雷越亮
+      const k = m.t / S.telegraph;
+      m.ring.scale.setScalar(S.radius * (0.55 + 0.45 * k));
+      m.ring.material.opacity = 0.35 + 0.55 * k;
+      continue;
+    }
+    if (!m.hit) {
+      m.hit = true;
+      scene.remove(m.ring);
+      // 闪电柱
+      const bolt = new THREE.Mesh(STORM_BOLT_GEO, STORM_BOLT_MAT);
+      bolt.position.set(m.x, 9, m.z);
+      bolt.scale.set(1, 18, 1);
+      scene.add(bolt);
+      m.bolt = bolt;
+      stormLight.position.set(m.x, 3, m.z);
+      stormLight.intensity = 120;
+      el.stormFlash.style.opacity = 0.55;
+      SFX.thunder(Math.max(0.2, 1 - Math.hypot(player.pos.x - m.x, player.pos.z - m.z) / 40));
+      spawnImpact(new THREE.Vector3(m.x, 0.2, m.z), null, 0xdff0ff, 12);
+      const dP = Math.hypot(player.pos.x - m.x, player.pos.z - m.z);
+      if (dP < S.radius && player.alive && !(upg.rod || fx.rod > 0)) {
+        damagePlayer(S.damage + waveIndex * 0.5, new THREE.Vector3(m.x, 0, m.z));
+        addTrauma(0.35);
+      }
+      enemies.slice().forEach(function (e) {
+        if (Math.hypot(e.pos.x - m.x, e.pos.z - m.z) >= S.radius) return;
+        const killed = damageEnemy(e, S.enemyDamage, false);
+        spawnDamageNumber(e.pos.clone().setY(e.pos.y + 2), S.enemyDamage, killed ? 'kill' : '');
+      });
+    }
+    if (m.t > S.telegraph + 0.35) { if (m.bolt) scene.remove(m.bolt); stormMarks.splice(i, 1); }
+  }
+  if (stormLight.intensity > 0) stormLight.intensity = Math.max(0, stormLight.intensity - dt * 600);
+  const fo = parseFloat(el.stormFlash.style.opacity || '0');
+  if (fo > 0) el.stormFlash.style.opacity = Math.max(0, fo - dt * 2.2);
+}
+
 // 光照：白天 ↔ 夜战。夜战里头顶有一盏随行的灯；开了护目镜或买了夜视仪就亮回来
 const LIGHT_DAY = { zenith: new THREE.Color(0x2f5f99), horizon: new THREE.Color(0xb9c9d6), below: new THREE.Color(0x8e9aa5), fogNear: 45, fogFar: 170, sun: 2.6, hemi: 1.9, amb: 0.7, fill: 1.15 };
 const LIGHT_NIGHT = { zenith: new THREE.Color(0x050814), horizon: new THREE.Color(0x0e1628), below: new THREE.Color(0x07090f), fogNear: 14, fogFar: 64, sun: 0.12, hemi: 0.32, amb: 0.16, fill: 0.2 };
@@ -3759,7 +3928,8 @@ const lamp = new THREE.PointLight(0xcfe6ff, 0, 26, 1.4);
 scene.add(lamp);
 function lerpA(a, b, k) { return a + (b - a) * k; }
 function updateLighting(dt) {
-  const target = modes.night ? (fx.goggles > 0 ? 0.1 : (upg.nvg ? CFG.modes.nightVisionK : 1)) : 0;
+  let target = modes.night ? (fx.goggles > 0 ? 0.1 : (upg.nvg ? CFG.modes.nightVisionK : 1)) : 0;
+  if (modes.storm) target = Math.max(target, CFG.storm.darkK);      // 雷雨天天色压暗
   lightK += (target - lightK) * Math.min(1, dt * 1.2);
   const k = lightK, u = sky.material.uniforms;
   u.zenith.value.copy(LIGHT_DAY.zenith).lerp(LIGHT_NIGHT.zenith, k);
@@ -3799,6 +3969,12 @@ function checkModes() {
     buildFire();
     banner('高温', '#ff8a3d');
     notice('地面起火会烧人 · 喷火兵背后的油罐打爆会炸它自己 · 工具罐里有隔热服，商店有防火服', '#ff8a3d');
+  }
+  if (!modes.storm && waveIndex >= CFG.modes.stormWave) {
+    modes.storm = true;
+    buildStorm();       
+    banner('雷雨', '#9fd0ff');
+    notice('地上亮蓝圈就是要打雷，一直动就能躲 · 工具罐里有避雷针，商店有永久避雷针', '#9fd0ff');
   }
   if (!modes.swamp && waveIndex >= CFG.modes.swampWave) {
     modes.swamp = true;
@@ -3845,6 +4021,7 @@ const el = {
   goggleTint: document.getElementById('goggleTint'),
   slowTint: document.getElementById('slowTint'),
   fireTint: document.getElementById('fireTint'),
+  stormFlash: document.getElementById('stormFlash'),
   cardsHud: document.getElementById('cardsHud'),
   cardsPanel: document.getElementById('cardsPanel'),
   cardSlots: document.getElementById('cardSlots'),
@@ -4030,6 +4207,12 @@ const SHOP_ITEMS = [
     upItem(4, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
   ],
   [
+    upItem(6, 'dmg', '强化线圈', '伤害 +12%', 5, 90),
+    upItem(6, 'mag', '扩容电容', '弹容 +1 发', 2, 70),
+    upItem(6, 'reload', '快速充能', '换弹时间 -15%', 3, 70),
+    upItem(6, 'pen', '穿甲弹头', '破甲 +20%', 2, 90),
+  ],
+  [
     upItem(5, 'dmg', '高爆弹头', '爆炸伤害 +12%', 5, 90),
     upItem(5, 'mag', '扩容弹仓', '弹仓 +1 发', 2, 70),
     upItem(5, 'reload', '快速装填', '换弹时间 -15%', 3, 60),
@@ -4064,6 +4247,10 @@ const SHOP_GEAR = [
       show: function () { return waveIndex >= CFG.modes.swampWave - 2; },
       can: function () { return !upg.boots; }, cost: function () { return 160; },
       buy: function () { upg.boots = 1; } },
+    { name: '避雷针', desc: '雷只劈敌人（永久）', once: true,
+      show: function () { return waveIndex >= CFG.modes.stormWave - 1; },
+      can: function () { return !upg.rod; }, cost: function () { return 200; },
+      buy: function () { upg.rod = 1; } },
     { name: '防火服', desc: '火焰伤害 -70%（永久）', once: true,
       show: function () { return waveIndex >= CFG.modes.heatWave - 1; },
       can: function () { return !upg.fireSuit; }, cost: function () { return 180; },
@@ -5616,6 +5803,7 @@ function stepGame(dt) {
     updatePet(dt);
     for (const key in fx) if (fx[key] > 0) fx[key] = Math.max(0, fx[key] - dt);
   updateFire(dt);
+  updateStorm(dt);
     if (streak.n > 0 && now - streak.t > 8) { streak.n = 0; updateStreakHud(); }   // 8 秒不杀，连杀断
   }
   updateArcherDodge(dt);
@@ -5733,7 +5921,7 @@ function reset() {
   player.stealthArmed = true; player.stealthLeft = CFG.hedge.stealthTime; player.hedgeOutT = 99; player.wasHidden = false; playerTrail.length = 0;
   for (const key in fx) fx[key] = 0;
   player.items = [null, null]; renderItems();
-  modes.armor = modes.night = modes.swamp = modes.heat = false; removeSwamp(); removeFire(); player.burnT = 0;
+  modes.armor = modes.night = modes.swamp = modes.heat = modes.storm = false; removeSwamp(); removeFire(); removeStorm(); player.burnT = 0;
   streak.n = 0; updateStreakHud();
   cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; renderCards();
   cardChoiceAt = -1; weapon.spin = 0; bossTimer = 0;
@@ -5755,7 +5943,7 @@ function reset() {
   arsenal.forEach(function (a) { a.up = {}; a.parts = 0; a.mag = a.def.magSize; a.reserve = a.def.reserveStart; a.unlocked = !!a.def.defaultUnlocked; });
   renderSlots();
   coins = 0;
-  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0; upg.fireSuit = 0;
+  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0; upg.fireSuit = 0; upg.rod = 0;
   player.armor = 0;
   refreshGunAttachments();
   refreshArmorVisuals();
@@ -5900,7 +6088,8 @@ window.__arena = {
   alert: alert, pickEnemyType: pickEnemyType, pendingBooms: pendingBooms, archerPost: archerPost, hedges: hedges,
   buildEnemyModel: buildEnemyModel, makeEnemyMats: makeEnemyMats, scene: scene, enemyHitboxes: enemyHitboxes,
   modes: modes, fx: fx, streak: streak, useItem: useItem, giveItem: giveItem, spawnCanisters: spawnCanisters,
-  enemyArmor: enemyArmor, playerPen: playerPen, inSwamp: inSwamp, inFire: inFire, checkModes: checkModes, buildFire: buildFire, fireZones: fireZones,
+  enemyArmor: enemyArmor, playerPen: playerPen, stormMarks: stormMarks, spawnStormMark: spawnStormMark,
+  updateStorm: updateStorm, inSwamp: inSwamp, inFire: inFire, checkModes: checkModes, buildFire: buildFire, fireZones: fireZones,
   _sub: { updatePlayer: updatePlayer, updateEnemies: updateEnemies, updateWaves: updateWaves, updateProjectiles: updateProjectiles, updateBarrels: updateBarrels, updateBooms: updateBooms, updatePet: updatePet, updateCorpses: updateCorpses, updateEffects: updateEffects, updateLighting: updateLighting, updateFire: updateFire, updateShockwaves: updateShockwaves },
   startWave: startWave, damagePlayer: damagePlayer, reset: reset, swampZones: swampZones,
   cards: cards, useCard: useCard, smartItemSlot: null, spawnBoss: spawnBoss, openCardChoice: openCardChoice, shockwaves: shockwaves, toggleFullscreen: toggleFullscreen, damageEnemy: damageEnemy,
