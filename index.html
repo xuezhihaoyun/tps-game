@@ -6051,7 +6051,7 @@ const camRay = new THREE.Raycaster();
 let currentFov = CFG.camera.fov;
 let currentDist = CFG.camera.distance;
 let bobPhase = 0;
-let prevYaw = 0, turnLean = 0;
+let prevYaw = 0, turnLean = 0, hipYaw = 0;
 let hedgeHinted = false;
 
 function updatePlayer(dt) {
@@ -6199,20 +6199,31 @@ function animatePlayer(dt) {
   const speed2d = Math.hypot(vx, vz);
   const run = Math.min(1, speed2d / P.sprintSpeed);              // 跑动强度 0..1
   const k = Math.min(1, dt * 12);
-
-  // 步频跟速度走：走约 1.8 步/秒、疾跑约 2.6 步/秒。静止时相位照走但幅度归零，只剩呼吸
-  bobPhase += dt * (1.2 + speed2d * 1.75);
-  const sw = Math.sin(bobPhase), sw2 = Math.sin(bobPhase * 2);
   const moving = smooth01((speed2d - 0.25) / 1.0);               // 0 静止 → 1 走起来
   const sprint = smooth01((speed2d - P.walkSpeed - 0.4) / 1.2);  // 疾跑姿态权重
   const breath = Math.sin(now * 1.7) * (1 - moving);
   const aim = aiming ? 1 : 0;
 
-  // 移动方向在角色坐标系里的分量（-1..1）：倒退时相位反向，横移时腿朝移动方向抬
+  // 移动方向在角色坐标系里的分量（-1..1）：fwdV>0 往前，sideV>0 往右
   const fwdV = -vx * Math.sin(yaw) - vz * Math.cos(yaw);
   const sideV = vx * Math.cos(yaw) - vz * Math.sin(yaw);
   const wF = clampv(fwdV / P.walkSpeed, -1, 1) * moving;
   const wS = clampv(sideV / P.walkSpeed, -1, 1) * moving;
+  const backpedal = fwdV < -0.35;
+
+  // 步频跟速度走：倒退时步态相位平滑反转
+  bobPhase += dt * (backpedal ? -1 : 1) * (1.2 + speed2d * 1.9);
+  const sw = Math.sin(bobPhase);
+
+  // 上下半身分离（AAA 第三人称射击标准做法）：
+  // 侧移/斜跑时骨盆与双腿平滑转向移动方向，上半身继续稳稳对准准星，彻底杜绝侧跑"交叉腿/螃蟹踢"
+  let targetHipYaw = -0.16;                                        // 静止时自然侧身战术戒备站姿
+  if (moving > 0.05) {
+    if (backpedal) targetHipYaw = clampv(Math.atan2(sideV, -fwdV), -1.05, 1.05);
+    else targetHipYaw = clampv(Math.atan2(-sideV, Math.max(0.15, fwdV)), -1.18, 1.18);
+  }
+  hipYaw += (targetHipYaw - hipYaw) * Math.min(1, dt * 11);
+  R.hips.rotation.y = hipYaw;
 
   recoilAmt = Math.max(0, recoilAmt - dt * 7);
   if (player.onGround && wasAirborne) landAmt = 1;       // 刚落地
@@ -6223,41 +6234,46 @@ function animatePlayer(dt) {
   let dYaw = yaw - prevYaw; dYaw = Math.atan2(Math.sin(dYaw), Math.cos(dYaw)); prevYaw = yaw;
   turnLean += (clampv(dYaw / Math.max(dt, 1e-4) / 6, -1, 1) - turnLean) * Math.min(1, dt * 8);
 
-  // 整体：跑动起伏 + 落地下蹲 + 后坐下沉 + 呼吸；侧移、转身时压肩
-  R.root.position.set(0, sw2 * 0.035 * run - landAmt * 0.16 - recoilAmt * 0.012 + breath * 0.006, 0);
-  R.root.rotation.set(0, 0, -sw * 0.03 * run + wS * 0.05 - turnLean * 0.08);
+  // 整体：步态重心起伏与着地同步（每步蹬地弹起、着地缓冲下沉），侧移时身体向移动方向自然内倾（负 rotZ=右倾）
+  const bounce = (Math.abs(Math.sin(bobPhase)) - 0.45) * (0.048 + sprint * 0.042) * moving;
+  R.root.position.set(0, bounce - landAmt * 0.16 - recoilAmt * 0.012 + breath * 0.006, 0);
+  R.root.rotation.set(0, 0, -sw * 0.025 * run * moving - wS * 0.065 + turnLean * 0.06);
+  R.hips.rotation.z = sw * 0.04 * moving;
 
-  // 躯干：跑起来前倾（负），疾跑压得更低，精瞄时立直，开火时被后坐力顶得后仰
-  const leanTarget = -(0.05 + (run * 0.14 + sprint * 0.18) * moving - aim * 0.06) + recoilAmt * 0.05;
+  // 躯干：跑起来前倾（负），疾跑压得更低，精瞄时立直，开火时被后坐力顶得后仰；轻微随步频与骨盆联动扭腰
+  const leanTarget = -(0.06 + (run * 0.14 + sprint * 0.18) * moving - aim * 0.06) + recoilAmt * 0.05;
   R.torso.rotation.x += (leanTarget - R.torso.rotation.x) * k;
-  R.torso.rotation.y += ((-sw * 0.07 * run * (wF < -0.05 ? -1 : 1)) - R.torso.rotation.y) * k;
-  R.torso.rotation.z += ((wS * 0.07 - turnLean * 0.10) - R.torso.rotation.z) * k;
+  R.torso.rotation.y += ((hipYaw * 0.16 - sw * 0.06 * run * moving) - R.torso.rotation.y) * k;
+  R.torso.rotation.z += ((-wS * 0.045 + turnLean * 0.07) - R.torso.rotation.z) * k;
 
-  // 头：跟随俯仰，但幅度收一半，免得脖子看着断掉
+  // 头：跟随俯仰与微幅补偿，保持目光稳盯准星
   R.neck.rotation.x += ((pitch * 0.45 - landAmt * 0.2) - R.neck.rotation.x) * k;
-  R.neck.rotation.z += ((-wS * 0.06) - R.neck.rotation.z) * k;
+  R.neck.rotation.y += ((-R.torso.rotation.y * 0.5) - R.neck.rotation.y) * k;
+  R.neck.rotation.z += ((wS * 0.04) - R.neck.rotation.z) * k;
 
   if (player.onGround) {
-    // 跑步循环：前后分量摆大腿，小腿在后摆时收起；左右分量让腿朝移动方向抬起
-    const amp = 0.28 + run * 0.55;
-    const aF = amp * Math.abs(wF), aS = amp * 0.8 * Math.abs(wS);
-    const fSgn = wF < 0 ? -1 : 1, sSgn = wS < 0 ? -1 : 1;
-    [[R.legL, 0], [R.legR, Math.PI]].forEach(function (pair) {
-      const leg = pair[0], p = bobPhase + pair[1];
-      const swing = Math.sin(p) * fSgn;                                   // 正 = 腿在前
-      const lift = Math.max(0, Math.sin(p));                              // 抬起来的那半拍
-      const bend = wF < 0 ? Math.max(0, swing) : Math.max(0, -swing);     // 往后摆（倒退时是往前摆）的那半拍屈膝
-      leg.hip.rotation.x = swing * aF;
-      leg.hip.rotation.z = sSgn * lift * aS;
-      leg.knee.rotation.x = -bend * aF * 1.5 - lift * aS * 1.3 - 0.06 - landAmt * 0.7;
-      leg.foot.rotation.x = -leg.knee.rotation.x * 0.4;
+    // 生物力学四阶段跑姿：提膝前摆时自然折叠小腿（消除木偶直腿感）、着地微屈缓冲、后蹬舒展；
+    // 步幅紧凑利落（特战小步快频感），双腿始终保持微外展间距，绝不内扣交叉
+    const strideAmp = (0.28 + run * 0.32 + sprint * 0.12) * moving;
+    [[R.legL, 0, -1], [R.legR, Math.PI, 1]].forEach(function (pair) {
+      const leg = pair[0], p = bobPhase + pair[1], sd = pair[2];
+      const s = Math.sin(p), c = Math.cos(p);
+      // 摆动折叠（离地后快速折叠小腿、提膝前送至落地前展开）+ 支撑微屈缓冲
+      const swingBend = Math.max(0, Math.cos(p + 0.35));
+      const stanceBend = Math.max(0, -c);
+      const hipX = (s * 0.78 + 0.16 * moving) * strideAmp + (1 - moving) * (sd < 0 ? 0.06 : -0.05);
+      const kneeX = -(0.08 + moving * (0.12 + swingBend * (0.62 + run * 0.56) + stanceBend * (0.16 + run * 0.16)) + landAmt * 0.65);
+      leg.hip.rotation.x = hipX;
+      leg.hip.rotation.z = sd * (0.038 + 0.020 * moving);
+      leg.knee.rotation.x = kneeX;
+      leg.foot.rotation.x = -(hipX * 0.45 + kneeX * 0.40) * moving - kneeX * 0.5 * (1 - moving);
     });
   } else {
     // 空中收腿：大腿前抬、小腿后收
     R.legL.hip.rotation.x += (0.55 - R.legL.hip.rotation.x) * k;
     R.legR.hip.rotation.x += (0.15 - R.legR.hip.rotation.x) * k;
-    R.legL.hip.rotation.z += (0 - R.legL.hip.rotation.z) * k;
-    R.legR.hip.rotation.z += (0 - R.legR.hip.rotation.z) * k;
+    R.legL.hip.rotation.z += (-0.04 - R.legL.hip.rotation.z) * k;
+    R.legR.hip.rotation.z += (0.04 - R.legR.hip.rotation.z) * k;
     R.legL.knee.rotation.x += (-1.10 - R.legL.knee.rotation.x) * k;
     R.legR.knee.rotation.x += (-0.55 - R.legR.knee.rotation.x) * k;
   }
@@ -7859,7 +7875,7 @@ function reset() {
   player.health = P.maxHealth;
   player.alive = true;
   player.lastHitTime = -99;
-  yaw = 0; pitch = -0.1; prevYaw = 0; turnLean = 0;
+  yaw = 0; pitch = -0.1; prevYaw = 0; turnLean = 0; hipYaw = 0;
   camCurrent.set(0, 3, 36);
 
   arsenal.forEach(function (a) { a.up = {}; a.parts = 0; a.mag = a.def.magSize; a.reserve = a.def.reserveStart; a.unlocked = !!a.def.defaultUnlocked; });
