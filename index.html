@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-17';
+const APP_BUILD = '2026-12-10-18';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +549,15 @@ const APP_BUILD = '2026-12-10-17';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.16', date: '2026-12-10', title: '技能卡前期掉落 · 稀有卡战术快装与光幕护体',
+    items: [
+      '<b>技能卡前期也能拿到</b>：清波宝箱从第 3 波起有 18% 概率弹出技能三选一，不必等到第 10 波首个 Boss。',
+      '<b>新增稀有被动卡「战术快装 ★」</b>：拿着就生效，所有枪支换弹时间 -20%，与战术装填/快速装填叠乘。',
+      '<b>新增稀有主动卡「光幕护体 ★」</b>：激活青色光幕罩住全身，3 秒内免疫一切伤害，冷却 45 秒——残血反打或撤离的保命技。',
+      '<b>稀有卡金色边框标识</b>：三选一里稀有卡带金色边框，掉率低于普通卡。',
+    ],
+  },
   {
     ver: 'v2.15', date: '2026-12-10', title: '敌人不再全知全能 · 两张特效技能卡',
     items: [
@@ -908,6 +917,8 @@ const CFG = {
     shield: { name: '护盾', desc: '护甲上限 +30，脱战 4 秒后护甲每秒回 4' },
     emp:     { name: 'EMP 冲击波', desc: '以你为中心放出冲击波：8 米内敌人眩晕 1.6 秒、击退并受 30 伤害。冷却 25 秒', dur: 0, cd: 25 },
     napalm:  { name: '燃烧弹雨', desc: '呼叫 6 发燃烧弹轰击附近敌人最密集处，每发爆炸 40 伤害并留下 3.5 秒燃烧区。冷却 35 秒', dur: 0, cd: 35 },
+    load:    { name: '战术快装 ★', desc: '稀有被动 · 拿着就生效：所有枪支换弹时间 -20%（与战术装填/快速装填叠乘）', rare: true },
+    aegis:   { name: '光幕护体 ★', desc: '稀有主动 · 激活光幕：3 秒内免疫一切伤害。冷却 45 秒', dur: 3, cd: 45, rare: true },
   },
 };
 
@@ -2118,6 +2129,15 @@ const player = {
 
 const playerRig = new THREE.Group();
 scene.add(playerRig);
+// 光幕护体：包住角色的青色球形光罩（激活时显示）
+const aegisBubble = new THREE.Mesh(
+  new THREE.SphereGeometry(1.25, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0x66ddff, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+);
+aegisBubble.position.y = 0.95;
+aegisBubble.visible = false;
+playerRig.add(aegisBubble);
+let aegisFlashT = 0;
 
 // ─────────────────────────────────────────────────────────────
 // 精雕风格化战术人体：摒弃方块拼接，采用解剖学流线放样躯干/四肢、
@@ -2997,7 +3017,7 @@ function wstats(slot) {
     rpm: d.rpm * (1 + 0.10 * (u.rof || 0)),
     magSize: d.magSize + (d.magPerLevel || 10) * (u.mag || 0),
     pellets: d.pellets + 2 * (u.pellets || 0),
-    reloadTime: d.reloadTime * (1 - 0.15 * (u.reload || 0)) * (1 - 0.10 * (upg.load || 0)) * (fx.stim > 0 ? 0.7 : 1),
+    reloadTime: d.reloadTime * (1 - 0.15 * (u.reload || 0)) * (1 - 0.10 * (upg.load || 0)) * (1 - 0.20 * (cardHas('load') ? 1 : 0)) * (fx.stim > 0 ? 0.7 : 1),
     spreadHip: d.spreadHip * stab, spreadAds: d.spreadAds * stab, spreadMove: d.spreadMove * stab,
     bloomMax: d.bloomMax * stab, recoil: d.recoil * stab, kick: d.kick * (0.7 + 0.3 * stab),
   });
@@ -5512,6 +5532,10 @@ function usePickup(p) {
     SFX.chime();
     spawnDeathBurst(p.group.position.clone().setY(0.8), 0xffd24d);
     updateHUD();
+    // 技能卡掉落：第 3 波起宝箱有 18% 概率弹出三选一（前期也能拿到技能卡）
+    if (waveIndex >= 3 && Math.random() < 0.18 && cards.slots.some(function (sl) { return !sl; })) {
+      cardChoiceAt = now + 0.5;                    // 半秒后弹卡，先看清宝箱奖励
+    }
     return '宝箱  +' + gain + ' ◆  ·  ' + bonus;
   }
   // 弹药箱：只补给已解锁的枪
@@ -6522,6 +6546,16 @@ function updateCombatHud(realDt) {
   // 空弹匣红字提示：打空后持续显示，开始换弹才消失
   const s0 = arsenal[curW];
   el.emptyHint.classList.toggle('show', state === 'playing' && !weapon.reloading && s0.mag <= 0);
+  // 光幕护体：激活时显示光罩并跟随角色，受击闪烁
+  if (cards.active.aegis > 0) {
+    aegisBubble.visible = true;
+    aegisFlashT -= realDt;
+    aegisBubble.material.opacity = aegisFlashT > 0 ? 0.5 : 0.16 + Math.sin(now * 6) * 0.05;
+    aegisBubble.position.set(playerRig.position.x, playerRig.position.y + 0.95, playerRig.position.z);
+  } else {
+    aegisBubble.visible = false;
+    aegisFlashT = 0;
+  }
   // LR-7 狙击镜：瞄准时显示镜片分划，隐藏常规准星
   el.scope.classList.toggle('show', state === 'playing' && aiming && curW === 3);
   el.crosshair.style.opacity = (state === 'playing' && aiming && curW === 3) ? '0' : '';
@@ -8343,7 +8377,7 @@ function openCardChoice() {
   state = 'cards'; mouseDown = false; aiming = false;
   if (document.pointerLockElement) document.exitPointerLock();
   // 加权抽三张：替身权重高（后期保命），已经拿着的不再出
-  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3 };
+  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3, load: 0.55, aegis: 0.75 };
   const pool = Object.keys(CFG.cards).filter(function (id) { return !cardHas(id); });
   const opts = [];
   while (opts.length < 3 && pool.length) {
@@ -8359,6 +8393,7 @@ function openCardChoice() {
     const c = CFG.cards[id];
     const b = document.createElement('button');
     b.innerHTML = '<b>' + c.name + '</b><span>' + c.desc + '</span>';
+    if (c.rare) { b.style.borderColor = '#ffd24d'; b.style.background = 'rgba(255,210,77,.08)'; }
     b.addEventListener('click', function () { takeCard(id); });
     el.cardOpts.appendChild(b);
   });
@@ -8958,6 +8993,11 @@ function animateEnemy(e, dt) {
 
 function damagePlayer(amount, srcPos, kind) {
   if (!player.alive) return;
+  if (cards.active.aegis > 0) {                    // 光幕护体：免疫一切伤害
+    aegisFlashT = 0.2;
+    if (kind !== 'fire') SFX.playerArmorHit();
+    return;
+  }
   const fire = kind === 'fire';
   if (fire && fx.suit > 0) return;                 // 隔热服：火焰伤害免疫
   player.lastHitFrom = srcPos ? srcPos.clone() : null;
