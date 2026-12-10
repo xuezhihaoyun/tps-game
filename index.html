@@ -103,6 +103,17 @@
   #rrText { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center;
     font-size: 11px; font-weight: 600; letter-spacing: .22em; color: rgba(255,255,255,.92);
     text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  /* LR-7 狙击镜：暗角 + 十字分划 */
+  #scopeOverlay { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
+  #scopeOverlay.show { opacity: 1; }
+  .sc-vig { position: absolute; inset: 0;
+    background: radial-gradient(circle at center, rgba(0,0,0,0) 26vh, rgba(3,6,10,.55) 34vh, rgba(2,4,8,.96) 46vh); }
+  .sc-ring { position: absolute; left: 50%; top: 50%; width: 52vh; height: 52vh; transform: translate(-50%,-50%);
+    border: 2px solid rgba(210,235,255,.28); border-radius: 50%;
+    box-shadow: inset 0 0 40px rgba(0,0,0,.55); }
+  .sc-h { position: absolute; top: 50%; left: 0; right: 0; height: 1.5px; background: rgba(230,245,255,.5); }
+  .sc-v { position: absolute; left: 50%; top: 0; bottom: 0; width: 1.5px; background: rgba(230,245,255,.5); }
+
   /* 空弹匣红色提示（准星下方，换弹开始才消失） */
   #emptyHint { position: absolute; left: 50%; top: 55%; transform: translateX(-50%);
     font-size: 14px; font-weight: 700; letter-spacing: .1em; color: var(--danger);
@@ -367,6 +378,12 @@
     <div id="rrText">换弹中</div>
   </div>
   <div id="emptyHint">弹药耗尽，按 <b>R</b> 换弹</div>
+  <div id="scopeOverlay">
+    <div class="sc-vig"></div>
+    <div class="sc-ring"></div>
+    <div class="sc-h"></div>
+    <div class="sc-v"></div>
+  </div>
   <div id="hitmarker"><div class="a"></div><div class="b"></div></div>
   <div id="dmgdir"></div>
   <div id="dmgnums"></div>
@@ -412,7 +429,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.10</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.11</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -433,7 +450,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.10</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.11</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -459,7 +476,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.10</button>
+      <button id="logBtn">更新日志 · v2.11</button>
     </div>
   </div>
 </div>
@@ -467,7 +484,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.10</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.11</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -512,8 +529,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.10';
-const APP_BUILD = '2026-12-10-10';
+const APP_VERSION = 'v2.11';
+const APP_BUILD = '2026-12-10-12';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -532,6 +549,15 @@ const APP_BUILD = '2026-12-10-10';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.11', date: '2026-12-10', title: '修复战斗中自动切枪 · LR-7 升级真·狙击枪 · 瞄准姿势拟人化',
+    items: [
+      '<b>修复「打着打着自动切枪」</b>：开火或瞄准时忽略滚轮切枪（触板惯性误触不再打断战斗），切枪防抖 180→280 毫秒；捡到新枪时若正在交战只装入装备栏不强制切换，脱战 1.2 秒后才自动切过去。',
+      '<b>LR-7 升级为真·狙击枪</b>：栓动射击（射速 150→48），伤害 62→95、爆头倍率 3.0→4.0，弹匣 10→5 发；瞄准时启用狙击镜——专用变焦（FOV 50→24）、十字分划与暗角、屏息慢移（移速 3.0→1.6）、呼吸晃动、腰射散布加大惩罚。第 5 波起照常掉落解锁。',
+      '<b>瞄准姿势拟人化</b>：持枪臂内收贴体、托枪手下沉上折贴腮、头部贴瞄具、上半身随瞄准线微转、双脚收窄站姿、屏息时身体起伏减弱 70%。',
+      '<b>被攻击打断换弹</b>：换弹时被子弹/近战/爆炸/落雷击中会立即打断（进度作废、弹药不补充），右下角红字「换弹被打断！」提示 0.9 秒；灼烧类持续伤害例外，不然火区里永远换不完弹。',
+    ],
+  },
   {
     ver: 'v2.10', date: '2026-12-10', title: '回血机制重做（草丛回血）· 血条体力条定稿',
     items: [
@@ -638,7 +664,7 @@ const CHANGELOG_DATA = [
 const CFG = {
   player: {
     radius: 0.42, height: 1.75, eyeHeight: 1.5,
-    walkSpeed: 5.2, sprintSpeed: 8.4, adsSpeed: 3.0,
+    walkSpeed: 5.2, sprintSpeed: 8.4, adsSpeed: 3.0, scopeAdsSpeed: 1.6,
     accel: 60, friction: 12,
     jumpSpeed: 7.6, gravity: 20,                    // 实测基准：v2.7 顶点 0.91m 跳不上 1.2m 单层箱；7.6 → 实测顶点约 1.38m 稳上单层箱
     jetSpeed: 10.1,                                 // 推进器二段跳冲量：最坏触发点也够上 2.4m 双层箱（顶点约 2.55m）
@@ -686,12 +712,13 @@ const CFG = {
     },
     // 第 5 波起狙击兵掉枪械箱解锁
     {
-      name: 'LR-7 LONGSHOT', short: '射手步枪', accent: 0x9aaa4c, auto: false, unlockWave: 5, magPerLevel: 5,
-      rpm: 150, damage: 62, pellets: 1, headshotMul: 3.0, range: 220, falloff: 0,
-      magSize: 10, reserveStart: 40, reserveMax: 80, reloadTime: 2.1,
-      spreadHip: 0.035, spreadAds: 0.0015, spreadMove: 0.04,
-      bloomPerShot: 0.012, bloomMax: 0.04,
-      recoil: 0.035, kick: 0.3,
+      name: 'LR-7 LONGSHOT', short: '狙击枪', accent: 0x9aaa4c, auto: false, unlockWave: 5, magPerLevel: 5,
+      scope: true, scopeFov: 24, scopeAdsSpeed: 1.6,
+      rpm: 48, damage: 95, pellets: 1, headshotMul: 4.0, range: 220, falloff: 0,
+      magSize: 5, reserveStart: 25, reserveMax: 45, reloadTime: 2.6,
+      spreadHip: 0.06, spreadAds: 0.0005, spreadMove: 0.06,
+      bloomPerShot: 0.02, bloomMax: 0.06,
+      recoil: 0.05, kick: 0.45,
     },
     // 第 10 波的 Boss 掉落解锁。转管机枪：先预热 1 秒，转速和精度才上来，开火时走得慢
     {
@@ -2891,7 +2918,9 @@ document.addEventListener('mouseup', function (e) {
 document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 let lastWheel = 0, wheelLockUntil = 0;   // 刚从商店、暂停回来时先忽略滚轮：面板的滚动惯性会跟着冒出来，把枪切了
 document.addEventListener('wheel', function (e) {
-  if (state !== 'playing' || performance.now() - lastWheel < 180 || performance.now() < wheelLockUntil) return;
+  // 开火或瞄准时忽略滚轮：战斗中误触滚轮/触板惯性导致"打着打着自动切枪"
+  if (state !== 'playing' || mouseDown || aiming) return;
+  if (performance.now() - lastWheel < 280 || performance.now() < wheelLockUntil) return;
   lastWheel = performance.now();
   // 滚轮只在装备栏里的四格之间切
   const dir = e.deltaY > 0 ? 1 : -1;
@@ -2985,15 +3014,23 @@ function setActiveSlot(slot) {
 }
 // 新枪解锁：同一种武器只允许装备一把；装备栏有空位就装进去并切过去，没空位就留在背包
 function autoEquip(w) {
+  // 交战中（开火/瞄准/刚开过枪 1.2 秒内）绝不自动切枪：新枪只装进装备栏，保持当前武器
+  const inCombat = mouseDown || aiming || (now - weapon.lastShot < 1.2 && weapon.lastShot > 0);
   const existing = loadout.indexOf(w);
   if (existing >= 0) {
-    setActiveSlot(existing);
+    if (!inCombat) setActiveSlot(existing);
     renderSlots();
     updateHUD();
     return existing;
   }
   for (let i = 0; i < LOADOUT_MAX; i++) {
-    if (loadout[i] === null) { loadout[i] = w; setActiveSlot(i); renderSlots(); updateHUD(); swapAnim = 1; return i; }
+    if (loadout[i] === null) {
+      loadout[i] = w;
+      if (!inCombat) { setActiveSlot(i); swapAnim = 1; }
+      renderSlots();
+      updateHUD();
+      return i;
+    }
   }
   renderSlots();
   return -1;
@@ -4669,8 +4706,20 @@ function tryReload() {
   weapon.reloadDoneFx = false;                  // 完成时准星环闪绿 + 咡哒上膛声
   el.reloadRing.classList.add('show');
   el.reloadRing.classList.remove('done');
+  reloadInterruptT = 0;
   SFX.reload(W.reloadTime);
   updateHUD();
+}
+
+// 被攻击打断换弹：进度作废、弹药不补充，准星旁红字提示 0.9 秒
+let reloadInterruptT = 0;
+function interruptReload() {
+  if (!weapon.reloading) return;
+  weapon.reloading = false;
+  el.reloadRing.classList.remove('show', 'done');
+  el.reloadBar.classList.remove('show');
+  reloadInterruptT = 0.9;
+  SFX.swap();
 }
 
 function finishReload() {
@@ -6362,6 +6411,7 @@ const el = {
   reloadBar: document.getElementById('reloadBar'),
   reloadBarFill: document.getElementById('reloadBarFill'),
   emptyHint: document.getElementById('emptyHint'),
+  scope: document.getElementById('scopeOverlay'),
   minimap: document.getElementById('minimap'),
   tutHint: document.getElementById('tutHint'),
   helpPanel: document.getElementById('helpPanel'),
@@ -6435,7 +6485,7 @@ function updateCombatHud(realDt) {
   if (hpGhostHoldT > 0) hpGhostHoldT -= realDt;
   else if (hpGhostFrac > hpLastFrac) hpGhostFrac = Math.max(hpLastFrac, hpGhostFrac - realDt * 2.2);
   el.hpghost.style.width = (Math.max(hpGhostFrac, hpLastFrac) * 100).toFixed(2) + '%';
-  // 换弹进度：准星环 + 右下弹药条同步
+  // 换弹进度：准星环 + 右下弹药条同步；被打断时红字提示
   if (weapon.reloading) {
     const pr = Math.max(0, Math.min(1, (now - weapon.reloadStart) / (weapon.reloadEnd - weapon.reloadStart)));
     el.reloadRing.classList.add('show');
@@ -6443,13 +6493,25 @@ function updateCombatHud(realDt) {
     el.rrFg.style.strokeDashoffset = (194.78 * (1 - pr)).toFixed(2);
     el.reloadBar.classList.add('show');
     el.reloadBarFill.style.transform = 'scaleX(' + pr.toFixed(4) + ')';
+    el.reloading.textContent = '换弹中…';
+    el.reloading.style.color = 'var(--accent)';
   } else {
     el.reloadRing.classList.remove('show', 'done');
     el.reloadBar.classList.remove('show');
+    if (reloadInterruptT > 0) {
+      el.reloading.textContent = '换弹被打断！';
+      el.reloading.style.color = 'var(--danger)';
+    } else if (el.reloading.style.color) {
+      el.reloading.textContent = '';
+      el.reloading.style.color = '';
+    }
   }
   // 空弹匣红字提示：打空后持续显示，开始换弹才消失
   const s0 = arsenal[curW];
   el.emptyHint.classList.toggle('show', state === 'playing' && !weapon.reloading && s0.mag <= 0);
+  // LR-7 狙击镜：瞄准时显示镜片分划，隐藏常规准星
+  el.scope.classList.toggle('show', state === 'playing' && aiming && curW === 3);
+  el.crosshair.style.opacity = (state === 'playing' && aiming && curW === 3) ? '0' : '';
   // 体力条逐帧刷新（疾跑/推进器共用，回能平滑走，耗尽锁定变琥珀色脉冲）
   el.jetbar.classList.remove('hidden');
   el.jetbar.classList.toggle('depleted', player.jetDepleted);
@@ -7117,7 +7179,8 @@ function updatePlayer(dt) {
 
   const sprintHeld = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !aiming && wish.lengthSq() > 0;
   const sprinting = sprintHeld && player.jetEnergy > 0 && !player.jetDepleted;   // 体力耗尽（锁定）就不能跑
-  let maxSpeed = aiming ? P.adsSpeed : (sprinting ? P.sprintSpeed : P.walkSpeed);
+  const scoped = aiming && curW === 3;              // LR-7 狙击镜：屏息慢移
+  let maxSpeed = aiming ? (scoped ? P.scopeAdsSpeed : P.adsSpeed) : (sprinting ? P.sprintSpeed : P.walkSpeed);
   if (weapon.reloading) maxSpeed *= 0.7;                             // 换弹期间移速降低 30%
   // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%
   if (modes.swamp && !upg.boots && fx.boots <= 0 && inSwamp(player.pos.x, player.pos.z)) maxSpeed *= 1 - CFG.modes.swampSlow;
@@ -7306,18 +7369,18 @@ function animatePlayer(dt) {
 
   // 整体：步态重心起伏与着地同步（每步蹬地弹起、着地缓冲下沉），侧移时身体向移动方向自然内倾（负 rotZ=右倾）
   const bounce = (Math.abs(Math.sin(bobPhase)) - 0.45) * (0.048 + sprint * 0.042) * moving;
-  R.root.position.set(0, bounce - landAmt * 0.09 - recoilAmt * 0.012 + breath * 0.006, 0);
+  R.root.position.set(0, bounce - landAmt * 0.09 - recoilAmt * 0.012 + breath * 0.006 * (1 - aim * 0.7), 0);
   R.root.rotation.set(0, 0, -sw * 0.025 * run * moving - wS * 0.065 + turnLean * 0.06);
   R.hips.rotation.z = sw * 0.04 * moving;
 
   // 躯干：跑起来前倾（负），疾跑压得更低，精瞄时立直，开火时被后坐力顶得后仰；轻微随步频与骨盆联动扭腰
   const leanTarget = -(0.06 + (run * 0.14 + sprint * 0.18) * moving - aim * 0.06) + recoilAmt * 0.05;
   R.torso.rotation.x += (leanTarget - R.torso.rotation.x) * k;
-  R.torso.rotation.y += ((hipYaw * 0.16 - sw * 0.06 * run * moving) - R.torso.rotation.y) * k;
+  R.torso.rotation.y += ((hipYaw * 0.16 - sw * 0.06 * run * moving + aim * 0.05) - R.torso.rotation.y) * k;
   R.torso.rotation.z += ((-wS * 0.045 + turnLean * 0.07) - R.torso.rotation.z) * k;
 
   // 头：跟随俯仰与微幅补偿，保持目光稳盯准星
-  R.neck.rotation.x += ((pitch * 0.45 - landAmt * 0.2) - R.neck.rotation.x) * k;
+  R.neck.rotation.x += ((pitch * (0.45 + aim * 0.14) - landAmt * 0.2) - R.neck.rotation.x) * k;   // 贴腮：瞄准时头部更贴枪托瞄具
   R.neck.rotation.y += ((-R.torso.rotation.y * 0.5) - R.neck.rotation.y) * k;
   R.neck.rotation.z += ((wS * 0.04) - R.neck.rotation.z) * k;
 
@@ -7334,7 +7397,7 @@ function animatePlayer(dt) {
       const hipX = (s * 0.78 + 0.16 * moving) * strideAmp + (1 - moving) * (sd < 0 ? 0.06 : -0.05);
       const kneeX = -(0.08 + moving * (0.12 + swingBend * (0.62 + run * 0.56) + stanceBend * (0.16 + run * 0.16)) + landAmt * 0.85);
       leg.hip.rotation.x = hipX;
-      leg.hip.rotation.z = sd * (0.038 + 0.020 * moving);
+      leg.hip.rotation.z = sd * (0.038 + 0.020 * moving) * (1 - aim * 0.55);
       leg.knee.rotation.x = kneeX;
       leg.foot.rotation.x = -(hipX * 0.45 + kneeX * 0.40) * moving - kneeX * 0.5 * (1 - moving);
     });
@@ -7380,8 +7443,8 @@ function animatePlayer(dt) {
   const rElXBase = isGat ? 0.72 : isRkt ? 1.02 : 1.02;
   const rShoulderX = rShXBase + gunPitch + recoilAmt * (isGat ? 0.08 : 0.15) + aim * (isGat ? 0.16 : 0.22) - sprint * (isGat ? 0.18 : 0.34);
   R.armR.shoulder.rotation.x += (rShoulderX - R.armR.shoulder.rotation.x) * k;
-  R.armR.shoulder.rotation.z += ((rShZBase - aim * 0.05) - R.armR.shoulder.rotation.z) * k;
-  R.armR.elbow.rotation.x += ((rElXBase + aim * 0.12 - recoilAmt * 0.10 - sprint * 0.22) - R.armR.elbow.rotation.x) * k;
+  R.armR.shoulder.rotation.z += ((rShZBase - aim * 0.11) - R.armR.shoulder.rotation.z) * k;   // 瞄准时上臂内收贴体
+  R.armR.elbow.rotation.x += ((rElXBase + aim * 0.18 - recoilAmt * 0.10 - sprint * 0.22) - R.armR.elbow.rotation.x) * k;
 
   // 左臂：加特林前伸紧抓顶部电锯提把、火箭筒前伸托住前握把、常规枪支舒展前伸稳托护木；
   // 换弹中左手下探去取弹匣再装回（与换弹进度同步）
@@ -7390,8 +7453,8 @@ function animatePlayer(dt) {
   const lElXBase = isGat ? 0.36 : isRkt ? 0.42 : 0.66;
   const lShoulderX = ((lShXBase + gunPitch) * (1 - sprint) + sprint * (0.25 - sw * 0.6 * (wF < 0 ? -1 : 1))
     + aim * (isGat ? 0.12 : 0.22) * (1 - sprint) + (aim ? 0 : sw * 0.08 * run * (1 - sprint))) - reloadK * 0.62;
-  const lShoulderZ = ((aim ? lShZBase - 0.04 : lShZBase) + sprint * 0.18) + reloadK * 0.18;
-  const lElbowX = ((aim ? lElXBase + 0.08 : lElXBase) + sprint * 0.40) + reloadK * 0.45;
+  const lShoulderZ = ((aim ? lShZBase - 0.09 : lShZBase) + sprint * 0.18) + reloadK * 0.18;
+  const lElbowX = ((aim ? lElXBase + 0.17 : lElXBase) + sprint * 0.40) + reloadK * 0.45;
   R.armL.shoulder.rotation.x += (lShoulderX - R.armL.shoulder.rotation.x) * k;
   R.armL.shoulder.rotation.z += (lShoulderZ - R.armL.shoulder.rotation.z) * k;
   R.armL.elbow.rotation.x += (lElbowX - R.armL.elbow.rotation.x) * k;
@@ -7445,8 +7508,9 @@ function animatePlayer(dt) {
 
 function updateCamera(dt) {
   const C = CFG.camera;
-  const targetDist = aiming ? C.adsDistance : C.distance;
-  const targetFov = aiming ? C.adsFov : C.fov;
+  const scoped = aiming && curW === 3;              // LR-7 狙击镜
+  const targetDist = aiming ? (scoped ? C.adsDistance - 0.4 : C.adsDistance) : C.distance;
+  const targetFov = aiming ? (scoped ? 24 : C.adsFov) : C.fov;
   const shoulder = aiming ? C.adsShoulder : C.shoulder;
 
   const zoom = 1 + camBossZoom * 0.5;               // 恐龙出场时把相机拉远，整只都装得下（别拉太远，会顶到围墙）
@@ -7460,10 +7524,11 @@ function updateCamera(dt) {
   camTarget.y += C.height;
   camTarget.addScaledVector(right, shoulder);
 
+  const pitchR = pitch + (aiming && curW === 3 ? Math.sin(now * 1.7) * 0.0026 + Math.sin(now * 0.9) * 0.0018 : 0);
   const dir = new THREE.Vector3(
-    -Math.sin(yaw) * Math.cos(pitch),
-    Math.sin(pitch),
-    -Math.cos(yaw) * Math.cos(pitch)
+    -Math.sin(yaw) * Math.cos(pitchR),
+    Math.sin(pitchR),
+    -Math.cos(yaw) * Math.cos(pitchR)
   );
 
   // 相机不穿墙：向后打一条射线
@@ -8774,7 +8839,7 @@ function damagePlayer(amount, srcPos, kind) {
   }
   player.health -= amount;
   player.lastHitTime = now;
-  if (!fire) reportAlert();
+  if (!fire) interruptReload();   // 被攻击打断换弹（灼烧类持续伤害例外，否则火区里永远换不完）
   if (!fire && streak.n > 0) { streak.n = 0; updateStreakHud(); }   // 烧到不算被打断连杀
   el.damage.style.opacity = fire ? Math.min(0.5, 0.25 + amount / 60) : Math.min(0.95, 0.45 + amount / 40);
   if (!fire) showDamageDir(srcPos);
@@ -8896,7 +8961,6 @@ function initShowcase() {
 function stepGame(dt) {
   if (state === 'playing') {
     if (weapon.reloading && now >= weapon.reloadEnd) finishReload();
-    el.reloading.textContent = weapon.reloading && now < weapon.reloadEnd - 0.05 ? '换弹中…' : '';
 
     // 加特林：按着开火 1 秒预热，松开就停转
     if (arsenal[curW].def.gatling && mouseDown && !weapon.reloading && !dodge.active) weapon.spin = Math.min(1, weapon.spin + dt / 1.0);
