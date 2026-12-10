@@ -510,7 +510,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.10';
-const APP_BUILD = '2026-12-10-7';
+const APP_BUILD = '2026-12-10-9';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -535,6 +535,8 @@ const CHANGELOG_DATA = [
       '<b>脱离战斗不再自动回血</b>：移除原「脱战 5 秒后自动回血 8/秒」机制，血量只靠草丛、拾取医疗包与补给站恢复。',
       '<b>新增草丛回血</b>：蹲进绿篱每秒回 6 点生命（满血不回）；隐蔽与回血绑定，蹲草丛本来就要冒被发现的风险，回血节奏即战术选择。',
       '<b>纳米修复升级重做</b>：改为「草丛回血速度 +40%/级」（6 → 8.4 → 10.8 → 13.2 点/秒）。',
+      '<b>弹药箱备弹全满可拾取</b>：备弹全满时不再拒绝拾取，改为折算 +30 ◆ 收下，双层箱顶/平台箱顶的永久弹药包任何状态都能拿到。',
+      '<b>新增战术装填（永久升级）</b>：补给站永久升级栏可购买，所有枪支换弹时间 -10%/级、最多 2 级，与各枪械改装页签里的「快速装填」（-15%/级、3 级）叠乘；步枪换弹 1.55 秒买满后约 0.68 秒。',
       '<b>血条体力条尺寸定稿</b>：血条加高到 22px、体力条加高到 17px，血量数字 17px、「体力」标签 12.5px 完整显示不再被裁切；护甲标签 13.5px。',
     ],
   },
@@ -2929,7 +2931,7 @@ const arsenal = CFG.weapons.map(function (w) {
 
 // 金币与护甲类升级
 let coins = 0;
-const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0, fireSuit: 0, rod: 0, grip: 0 };
+const upg = { armorCap: 0, armorReduce: 0, regen: 0, nvg: 0, boots: 0, fireSuit: 0, rod: 0, grip: 0, load: 0 };
 function maxArmor() { return CFG.armor.baseMax + CFG.armor.perLevel * upg.armorCap + (cardHas('shield') ? 30 : 0); }
 
 // 当前实际武器数值 = 基础数值 × 商店升级 × 拾取零件
@@ -2941,7 +2943,7 @@ function wstats(slot) {
     rpm: d.rpm * (1 + 0.10 * (u.rof || 0)),
     magSize: d.magSize + (d.magPerLevel || 10) * (u.mag || 0),
     pellets: d.pellets + 2 * (u.pellets || 0),
-    reloadTime: d.reloadTime * (1 - 0.15 * (u.reload || 0)) * (fx.stim > 0 ? 0.7 : 1),
+    reloadTime: d.reloadTime * (1 - 0.15 * (u.reload || 0)) * (1 - 0.10 * (upg.load || 0)) * (fx.stim > 0 ? 0.7 : 1),
     spreadHip: d.spreadHip * stab, spreadAds: d.spreadAds * stab, spreadMove: d.spreadMove * stab,
     bloomMax: d.bloomMax * stab, recoil: d.recoil * stab, kick: d.kick * (0.7 + 0.3 * stab),
   });
@@ -5456,7 +5458,13 @@ function usePickup(p) {
     return add;
   });
   let total = 0; gains.forEach(function (v) { total += v; });
-  if (total <= 0) return null;
+  if (total <= 0) {
+    // 备弹全满不再拒绝拾取：折算金币收下（和零件满折算同一套逻辑），高处永久补给也能拿到
+    coins += 30;
+    updateHUD();
+    SFX.pickup(false);
+    return '弹药已满 · 折算 +30 ◆';
+  }
   SFX.pickup(false);
   return '弹药 +' + gains.join(' / ');
 }
@@ -6819,6 +6827,9 @@ const SHOP_SURVIVAL = [
   { name: '纳米修复', desc: '草丛回血速度 +40%（蹲进绿篱每秒回 6/8.4/10.8/13.2 点）', max: 3,
     level: function () { return upg.regen; }, cost: function () { return price(80, upg.regen); },
     buy: function () { upg.regen++; } },
+  { name: '战术装填', desc: '所有枪支换弹时间 -10%/级，永久（可与枪械改装里的快速装填叠加）', max: 2,
+    level: function () { return upg.load; }, cost: function () { return price(100, upg.load); },
+    buy: function () { upg.load++; } },
 ];
 const SHOP_REFILL = [
   { name: '修复护甲', desc: '护甲补满', once: true,
@@ -9078,7 +9089,7 @@ function reset() {
   loadout = [0, 1, null, null]; curSlot = 0; curW = 0;
   renderSlots();
   coins = 0;
-  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0; upg.fireSuit = 0; upg.rod = 0; upg.grip = 0;
+  upg.armorCap = 0; upg.armorReduce = 0; upg.regen = 0; upg.nvg = 0; upg.boots = 0; upg.fireSuit = 0; upg.rod = 0; upg.grip = 0; upg.load = 0;
   player.armor = 0;
   refreshGunAttachments();
   refreshArmorVisuals();
