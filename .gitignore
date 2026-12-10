@@ -8,3 +8,5 @@
 !/vendor/
 /vendor/*
 !/vendor/three.min.js
+!/favicon.svg
+!/favicon.png
