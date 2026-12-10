@@ -542,6 +542,7 @@ const CHANGELOG_DATA = [
       '<b>操作提示重构</b>：删除底部常驻键位行；首次进入分步引导（移动→瞄准→射击→换弹→跳跃，完成即进下一步，本地记住不再出现）；按 H 调出完整操作面板（打开时暂停）；战斗中只保留几秒自动消失的临时提示。',
       '<b>无人机改为纯伴随</b>：取消无人机拾取/送回功能，材料包全部由人物自己走过去拾取；无人机保留伴随飞行与武装模块，武装模块第 6 波起才在补给站开放加装（原「拾取半径」升级随之下架）。',
       '<b>召唤兵限额</b>：召唤兵与督军共享全场召唤小兵上限 6→4 只，到场即停，不再无限召。',
+      '<b>脚底穿台面修复</b>：站上高台/箱顶时鞋底不再与台面共面闪烁、脚不再陷进面里；人体整体悬浮 4cm，落地缓冲下压减小、膝盖补偿加强。',
     ],
   },
   {
@@ -2270,6 +2271,7 @@ function hmesh(geo, m, x, y, z) {
 }
 
 // opt: face 露脸 / hair 发型 / headset 耳机 / helmet 头盔 / mask 面罩 / goggles 护目镜 / backpack / holster
+let _humanFootLift = null;                     // 脚底悬浮修正量（首个人体算出后所有人形共用）
 function buildHuman(M, opt, group) {
   group = group || new THREE.Group();
   let heroJetNozzles = null;                     // 主角背包推进器喷口（buildPlayerModel 会转挂到 userData）
@@ -2503,6 +2505,17 @@ function buildHuman(M, opt, group) {
   }
   const armL = makeArm(-1);
   const armR = makeArm(1);
+
+  // 脚底悬浮修正：量出静态人体模型的脚底最低点，把骨盆与躯干整体抬高，
+  // 让鞋底略高于地面 1.2cm——消除鞋底与地面/高台/箱顶共面闪烁（Z-fighting，
+  // 否则站在高台上脚会陷进面里闪烁、看起来“消失”）。全部人形共享一个抬升量。
+  if (_humanFootLift === null) {
+    group.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(root);
+    _humanFootLift = Math.max(0, -bb.min.y + 0.04);   // 0.04 = 静态余量 + 待机站姿/步伐的轻微下沉
+  }
+  hips.position.y += _humanFootLift;
+  torso.position.y += _humanFootLift;
 
   group.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
 
@@ -7257,7 +7270,7 @@ function animatePlayer(dt) {
 
   // 整体：步态重心起伏与着地同步（每步蹬地弹起、着地缓冲下沉），侧移时身体向移动方向自然内倾（负 rotZ=右倾）
   const bounce = (Math.abs(Math.sin(bobPhase)) - 0.45) * (0.048 + sprint * 0.042) * moving;
-  R.root.position.set(0, bounce - landAmt * 0.16 - recoilAmt * 0.012 + breath * 0.006, 0);
+  R.root.position.set(0, bounce - landAmt * 0.09 - recoilAmt * 0.012 + breath * 0.006, 0);
   R.root.rotation.set(0, 0, -sw * 0.025 * run * moving - wS * 0.065 + turnLean * 0.06);
   R.hips.rotation.z = sw * 0.04 * moving;
 
@@ -7283,7 +7296,7 @@ function animatePlayer(dt) {
       const swingBend = Math.max(0, Math.cos(p + 0.35));
       const stanceBend = Math.max(0, -c);
       const hipX = (s * 0.78 + 0.16 * moving) * strideAmp + (1 - moving) * (sd < 0 ? 0.06 : -0.05);
-      const kneeX = -(0.08 + moving * (0.12 + swingBend * (0.62 + run * 0.56) + stanceBend * (0.16 + run * 0.16)) + landAmt * 0.65);
+      const kneeX = -(0.08 + moving * (0.12 + swingBend * (0.62 + run * 0.56) + stanceBend * (0.16 + run * 0.16)) + landAmt * 0.85);
       leg.hip.rotation.x = hipX;
       leg.hip.rotation.z = sd * (0.038 + 0.020 * moving);
       leg.knee.rotation.x = kneeX;
