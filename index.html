@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-18';
+const APP_BUILD = '2026-12-10-19';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +549,14 @@ const APP_BUILD = '2026-12-10-18';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.17', date: '2026-12-10', title: '宠物系统：小鸟/直升机/战斗机/小飞象/小飞龙/凤凰',
+    items: [
+      '<b>新增「宠物」页签</b>：领养伴随无人机后可购买 6 种形态并随时免费切换——机械小鸟（80◆）、迷你直升机（130◆，第 3 波）、喷气战斗机（180◆，第 6 波）、小飞象（240◆，第 9 波）、小飞龙（320◆，第 13 波）、烈焰凤凰（420◆，第 17 波）。',
+      '<b>全程序化建模＋专属动画</b>：小鸟/凤凰/小龙扑翅、直升机旋翼与尾桨、小飞象扇耳朵飞、凤凰尾焰拖光、战机尾喷——武装模块对所有形态生效。',
+      '<b>所有形态保持小宠物定位</b>：整机约 72% 缩放（凤凰 78%）、左肩上方伴飞，不挡瞄准视线。',
+    ],
+  },
   {
     ver: 'v2.16', date: '2026-12-10', title: '技能卡前期掉落 · 稀有卡战术快装与光幕护体',
     items: [
@@ -5771,12 +5779,37 @@ const pet = {
   owned: false, speedLvl: 0, radiusLvl: 0, gunLvl: 0, gunT: 0, target: null, group: null, rotors: [], light: null, gunBarrel: null, fancy: null,
   pos: new THREE.Vector3(0, 1.5, 33), vel: new THREE.Vector3(),
   target: null, carrying: null, retargetT: 0, spin: 0, status: '',
+  skin: 'drone', skins: { drone: true }, flappers: [],
+};
+
+// ── 宠物皮肤注册表：领养伴随无人机后可在「宠物」页签购买/免费切换形态 ──
+const PET_SKINS = {
+  drone:  { name: '伴随无人机', desc: '原版形态：涵道风扇战斗无人机', price: 0,   fromWave: 1 },
+  bird:   { name: '机械小鸟',   desc: '扑翼小鸣禽，灵巧轻快',               price: 80,  fromWave: 1 },
+  heli:   { name: '迷你直升机', desc: '单旋翼微型直升机，经典怀旧',         price: 130, fromWave: 3 },
+  jet:    { name: '喷气战斗机', desc: '微型喷气战机，尾焰拉满',             price: 180, fromWave: 6 },
+  dumbo:  { name: '小飞象',     desc: '扇耳朵飞的小象，粉粉内耳',           price: 240, fromWave: 9 },
+  dragon: { name: '小飞龙',     desc: '翠绿鳞甲扑翼小龙，发光竖瞳',         price: 320, fromWave: 13 },
+  phoenix:{ name: '烈焰凤凰',   desc: '通体燃烧的凤凰，尾焰拖光',           price: 420, fromWave: 17 },
 };
 const PET_LIGHT_CYAN = emissive(0x0b2a38, 0x4dd0ff, 2.2, 0.3, 0.1);
 const PET_LIGHT_AMBER = emissive(0x3a2a00, 0xffb020, 2.4, 0.3, 0.1);
 function buildDrone() {
-  if (pet.group) { scene.add(pet.group); refreshDroneLook(); return; }
+  if (pet.group) { scene.remove(pet.group); pet.group = null; }
   pet.rotors.length = 0;
+  pet.flappers.length = 0;
+  pet.gunBarrel = null; pet.gunSingle = null; pet.thrusters = null; pet.radar = null; pet.light = null;
+  const skin = pet.skin || 'drone';
+  if (skin === 'bird') buildBirdModel();
+  else if (skin === 'heli') buildHeliModel();
+  else if (skin === 'jet') buildJetModel();
+  else if (skin === 'dumbo') buildDumboModel();
+  else if (skin === 'dragon') buildDragonModel();
+  else if (skin === 'phoenix') buildPhoenixModel();
+  else buildDroneModel();
+  refreshDroneLook();
+}
+function buildDroneModel() {
   const MD = {
     body:   std(0x2f3742, 0.36, 0.62),
     shell:  std(0x465160, 0.32, 0.55),
@@ -5960,6 +5993,228 @@ function buildDrone() {
   scene.add(g);
   refreshDroneLook();
 }
+// 皮肤通用：下挂武装吊舱（武装模块对所有形态生效）
+function attachPetGunPod(g, M) {
+  const pod = grp(g, 0, -0.085, -0.05);
+  pod.add(cyl(0.026, 0.03, 0.12, 10, M.dark, 0, 0.004, 0.02).rotateX(Math.PI / 2));
+  pod.add(cyl(0.013, 0.017, 0.22, 8, M.metal, 0, -0.004, -0.12).rotateX(Math.PI / 2));
+  pod.add(cyl(0.019, 0.019, 0.028, 8, M.glow, 0, -0.004, -0.20).rotateX(Math.PI / 2));
+  pet.gunBarrel = pod;
+}
+
+// 皮肤通用：扑扇件注册（翅膀/耳朵）
+function addFlapper(parent, group, baseZ, amp, spd) {
+  group.userData = { baseZ: baseZ, amp: amp, spd: spd };
+  parent.add(group);
+  pet.flappers.push(group);
+}
+
+// ① 机械小鸟
+function buildBirdModel() {
+  const M = {
+    body: std(0x3a4a5c, 0.55, 0.15), belly: std(0x9fc4e4, 0.6, 0.05), wing: std(0x24568f, 0.5, 0.2),
+    beak: std(0xff7e2e, 0.5, 0.2), eye: emissive(0x0a2538, 0xd8f6ff, 2.2, 0.15, 0.15),
+    glow: emissive(0x0b2a38, 0x4dd0ff, 2.0, 0.25, 0.1), dark: std(0x1d2128, 0.5, 0.4), metal: std(0xc8d2dc, 0.24, 0.9),
+  };
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.10, 14, 12), M.body));
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), M.belly);
+  belly.position.set(0, -0.035, -0.02); belly.scale.set(1, 0.72, 1.15); g.add(belly);
+  const head = grp(g, 0, 0.055, -0.095);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), M.body));
+  head.add(cyl(0.014, 0.026, 0.07, 8, M.beak, 0, -0.004, -0.088).rotateX(Math.PI / 2));
+  [-1, 1].forEach(function (sd) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), M.eye);
+    eye.position.set(sd * 0.034, 0.018, -0.052);
+    head.add(eye);
+  });
+  g.add(rbox(0.016, 0.05, 0.11, M.wing, 0, 0.01, 0.14));
+  [[-1, 0.22], [1, -0.22]].forEach(function (pair) {
+    const wing = grp(g, pair[0] * 0.085, 0.02, -0.01);
+    wing.add(rbox(0.17, 0.014, 0.09, M.wing, pair[0] * 0.085, 0, 0));
+    addFlapper(g, wing, pair[1], 0.55, 10);
+  });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.85);
+  pet.group = g;
+  scene.add(g);
+}
+
+// ② 迷你直升机
+function buildHeliModel() {
+  const M = {
+    body: std(0x37414e, 0.5, 0.3), glass: emissive(0x0a2538, 0x8adfff, 1.6, 0.2, 0.3), dark: std(0x1d2128, 0.5, 0.4),
+    metal: std(0xc8d2dc, 0.24, 0.9), glow: emissive(0x0b2a38, 0x4dd0ff, 2.0, 0.25, 0.1), red: emissive(0x3a0806, 0xff3b2f, 2.5, 0.3, 0.1),
+  };
+  const g = new THREE.Group();
+  g.add(rbox(0.11, 0.15, 0.34, M.body, 0, 0.01, 0.02));
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), M.glass);
+  nose.position.set(0, 0.01, -0.17); nose.scale.set(1, 0.9, 1.1); g.add(nose);
+  g.add(rbox(0.05, 0.05, 0.30, M.body, 0, 0.02, 0.30));
+  g.add(rbox(0.03, 0.10, 0.02, M.body, 0, 0.06, 0.44));
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), M.red);
+  beacon.position.set(0, 0.115, 0.44); g.add(beacon);
+  const hub = grp(g, 0, 0.16, 0.02);
+  hub.add(cyl(0.014, 0.02, 0.05, 8, M.dark, 0, 0, 0));
+  hub.add(rbox(0.56, 0.008, 0.045, M.dark, 0, 0, 0));
+  hub.add(rbox(0.045, 0.008, 0.56, M.dark, 0, 0, 0));
+  const blur = new THREE.Mesh(new THREE.CircleGeometry(0.27, 20), new THREE.MeshBasicMaterial({ color: 0x9fb6c9, transparent: true, opacity: 0.15, depthWrite: false, side: THREE.DoubleSide }));
+  blur.rotation.x = -Math.PI / 2; blur.position.y = 0.01; hub.add(blur);
+  pet.rotors.push(hub);
+  const trH = grp(g, 0.045, 0.04, 0.45);
+  trH.rotation.x = Math.PI / 2;
+  const trS = grp(trH, 0, 0, 0);
+  trS.add(rbox(0.008, 0.13, 0.014, M.dark, 0, 0, 0));
+  trS.add(rbox(0.014, 0.008, 0.13, M.dark, 0, 0, 0));
+  pet.rotors.push(trS);
+  [-1, 1].forEach(function (sd) { g.add(rbox(0.012, 0.012, 0.26, M.dark, sd * 0.07, -0.10, 0.02)); });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.85);
+  pet.group = g;
+  scene.add(g);
+}
+
+// ③ 喷气战斗机
+function buildJetModel() {
+  const M = {
+    body: std(0x4a5563, 0.42, 0.55), dark: std(0x22262e, 0.5, 0.5), metal: std(0xc8d2dc, 0.24, 0.9),
+    glow: emissive(0x0b2a38, 0x4dd0ff, 2.0, 0.25, 0.1), canopy: emissive(0x08182a, 0x8adfff, 1.8, 0.2, 0.2),
+    flame: new THREE.MeshBasicMaterial({ color: 0x7dc4ff, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }),
+  };
+  const g = new THREE.Group();
+  g.add(rbox(0.10, 0.10, 0.40, M.body, 0, 0, 0.02));
+  g.add(cyl(0.05, 0.008, 0.16, 10, M.body, 0, 0, -0.27).rotateX(-Math.PI / 2));              // 机鼻锥
+  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), M.canopy);
+  canopy.position.set(0, 0.062, -0.08); canopy.scale.set(1, 0.75, 1.8); g.add(canopy);
+  [[-1, -0.22], [1, -0.22], [-1, 0.10], [1, 0.10]].forEach(function (pair) {
+    const wing = rbox(0.19, 0.012, 0.12, M.body, pair[0] * 0.145, 0, pair[1] + 0.06);
+    wing.rotation.y = pair[0] * -0.16; g.add(wing);
+  });
+  [-1, 1].forEach(function (sd) {
+    g.add(rbox(0.012, 0.10, 0.05, M.body, sd * 0.055, 0.06, 0.22));                          // 双垂尾
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.16, 8), M.flame);
+    flame.rotation.x = Math.PI / 2; flame.position.set(sd * 0.035, 0, 0.27);
+    g.add(flame);                                                                            // 尾喷焰
+  });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.85);
+  pet.group = g;
+  scene.add(g);
+}
+
+// ④ 小飞象
+function buildDumboModel() {
+  const M = {
+    skin: std(0x8fa8c8, 0.62, 0.05), inner: emissive(0x2a1a2e, 0xffb0c8, 1.4, 0.3, 0.1),
+    dark: std(0x5a6b82, 0.6, 0.1), eye: emissive(0x0a1020, 0xffe9b0, 2.2, 0.15, 0.15),
+    glow: emissive(0x0b2a38, 0x66ddff, 1.6, 0.3, 0.1), metal: std(0xc8d2dc, 0.24, 0.9),
+  };
+  const g = new THREE.Group();
+  const head = grp(g, 0, 0.03, -0.02);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), M.skin));
+  const trunk = cyl(0.022, 0.034, 0.11, 10, M.skin, 0, -0.06, -0.10).rotateX(0.35);
+  head.add(trunk);
+  [-1, 1].forEach(function (sd) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), M.eye);
+    eye.position.set(sd * 0.045, 0.03, -0.095);
+    head.add(eye);
+    const ear = grp(head, sd * 0.10, 0.04, 0.01);
+    const outer = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), M.skin);
+    outer.scale.set(1.1, 1, 0.32); outer.position.x = sd * 0.07;
+    ear.add(outer);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), M.inner);
+    inner.scale.set(1, 1, 0.3); inner.position.x = sd * 0.09;
+    ear.add(inner);
+    addFlapper(head, ear, -sd * 0.1, 0.4, 7);            // 扇耳朵飞
+  });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), M.skin);
+  body.position.set(0, -0.115, 0.02); body.scale.set(1, 0.85, 1.1); g.add(body);
+  [-1, 1].forEach(function (sd) {
+    g.add(new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), M.dark)).position.set(sd * 0.05, -0.17, 0.02);
+  });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.85);
+  pet.group = g;
+  scene.add(g);
+}
+
+// ⑤ 小飞龙
+function buildDragonModel() {
+  const M = {
+    scale: std(0x3f8a5c, 0.55, 0.2), belly: std(0x9fe0b8, 0.6, 0.05), wing: std(0x2a5c3a, 0.5, 0.25),
+    horn: std(0xe8e2cc, 0.4, 0.1), eye: emissive(0x1a2a10, 0xffe14d, 3.2, 0.15, 0.15),
+    glow: emissive(0x0b2a18, 0x66ffa0, 2.8, 0.3, 0.1), dark: std(0x1d2128, 0.5, 0.4), metal: std(0xc8d2dc, 0.24, 0.9),
+  };
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), M.scale));
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), M.belly);
+  belly.position.set(0, -0.03, -0.01); belly.scale.set(1, 0.8, 1.2); g.add(belly);
+  const head = grp(g, 0, 0.05, -0.10);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), M.scale));
+  head.add(rbox(0.05, 0.035, 0.07, M.scale, 0, -0.02, -0.08));                        // 吻部
+  [-1, 1].forEach(function (sd) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 8), M.eye);
+    eye.position.set(sd * 0.036, 0.024, -0.058);
+    head.add(eye);
+    const horn = cyl(0.004, 0.016, 0.06, 6, M.horn, sd * 0.04, 0.075, 0.01).rotateX(-0.4);
+    head.add(horn);
+  });
+  g.add(rbox(0.014, 0.045, 0.10, M.scale, 0, 0.01, 0.13));
+  [[-1, 0.2], [1, -0.2]].forEach(function (pair) {
+    const wing = grp(g, pair[0] * 0.08, 0.03, -0.01);
+    wing.add(rbox(0.19, 0.01, 0.10, M.wing, pair[0] * 0.095, 0, 0));
+    addFlapper(g, wing, pair[1], 0.5, 8);
+  });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.58);
+  pet.group = g;
+  scene.add(g);
+}
+
+// ⑥ 烈焰凤凰
+function buildPhoenixModel() {
+  const M = {
+    body: emissive(0x2a0e04, 0xff7e2e, 2.6, 0.35, 0.15), wing: emissive(0x2a0e04, 0xff5a1a, 2.8, 0.35, 0.1),
+    glow: emissive(0x2a0e04, 0xffd24d, 3.6, 0.3, 0.1), eye: emissive(0x1a0a02, 0xfff3b0, 2.6, 0.15, 0.15),
+    dark: std(0x3a1a08, 0.6, 0.2), metal: std(0xc8d2dc, 0.24, 0.9),
+    flame: new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }),
+  };
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), M.body));
+  const head = grp(g, 0, 0.06, -0.10);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 12), M.body));
+  head.add(cyl(0.008, 0.022, 0.09, 8, M.glow, 0, -0.005, -0.095).rotateX(Math.PI / 2));
+  const crest = cyl(0.004, 0.018, 0.08, 6, M.glow, 0, 0.075, 0.02).rotateX(0.5);
+  head.add(crest);
+  [-1, 1].forEach(function (sd) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 8), M.eye);
+    eye.position.set(sd * 0.032, 0.02, -0.05);
+    head.add(eye);
+  });
+  [[-1, 0.25, 0.19], [1, -0.25, 0.19]].forEach(function (pair) {
+    const wing = grp(g, pair[0] * 0.085, 0.025, -0.005);
+    wing.add(rbox(0.20, 0.012, 0.11, M.wing, pair[0] * 0.10, 0, 0));
+    wing.add(rbox(0.12, 0.008, 0.07, M.glow, pair[0] * 0.07, 0.02, 0.02));
+    addFlapper(g, wing, pair[1], 0.6, 7);
+  });
+  [[0, 0], [-0.025, 1], [0.025, 2]].forEach(function (pair) {                          // 三根尾焰拖光
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.22, 6), M.flame);
+    plume.rotation.x = Math.PI / 2;
+    plume.position.set(pair[0], -0.01, 0.24 + pair[1] * 0.01);
+    g.add(plume);
+  });
+  attachPetGunPod(g, M);
+  g.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+  g.scale.setScalar(0.92);
+  pet.group = g;
+  scene.add(g);
+}
+
 // 无人机外观随各项升级实时展开：武装 Lv1 单管 / Lv2 双联炮，速度出离子尾喷，半径出磁力雷达环
 function refreshDroneLook() {
   if (!pet.gunBarrel) return;
@@ -5979,6 +6234,7 @@ function removePet() {
   if (pet.group) scene.remove(pet.group);
   pet.owned = false; pet.target = null; pet.gunTarget = null; pet.carrying = null;
   pet.speedLvl = 0; pet.radiusLvl = 0; pet.gunLvl = 0; pet.gunT = 0;
+  pet.skin = 'drone'; pet.skins = { drone: true };
   pet.pos.set(0, 1.5, 33); pet.vel.set(0, 0, 0);
   el.petStatus.textContent = ''; el.petStatus.classList.remove('show');
 }
@@ -6992,7 +7248,18 @@ const SHOP_DRONE = [
     level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
     buy: function () { pet.gunLvl++; refreshDroneLook(); } },
 ];
-const SHOP_GEAR = SHOP_SURVIVAL.concat(SHOP_REFILL, SHOP_ENV, SHOP_DRONE);
+const SHOP_PETS = Object.keys(PET_SKINS).map(function (id) {
+  return {
+    name: PET_SKINS[id].name, desc: PET_SKINS[id].desc + ' · 已拥有后免费切换',
+    max: 2,
+    level: function () { return pet.skins[id] ? (pet.skin === id ? 2 : 1) : 0; },
+    cost: function () { return pet.skins[id] ? 0 : PET_SKINS[id].price; },
+    buy: function () { if (!pet.skins[id]) pet.skins[id] = true; pet.skin = id; buildDrone(); },
+    show: function () { return pet.owned && waveIndex >= PET_SKINS[id].fromWave; },
+    maxedText: '使用中',
+  };
+});
+const SHOP_GEAR = SHOP_SURVIVAL.concat(SHOP_REFILL, SHOP_ENV, SHOP_DRONE, SHOP_PETS);
 
 let shopTab = null;   // 当前选中的页签 id（例如 'w:0' / 'survival' / 'env' / 'drone' / 'armory'）
 function buildShopTabs() {
@@ -7015,7 +7282,10 @@ function buildShopTabs() {
     tabs.push({ id: 'env', label: '环境专精', title: '永久环境防护装备', sub: '针对夜战、沼泽、高温、雷雨与冰面的永久克制装备', items: SHOP_ENV });
   }
   if (SHOP_DRONE.some(function (it) { return !it.show || it.show(); })) {
-    tabs.push({ id: 'drone', label: '无人机', title: '伴随战斗无人机', sub: '自动拾取补给、高空火力支援，升级实时解锁机身模块', items: SHOP_DRONE });
+    tabs.push({ id: 'drone', label: '无人机', title: '伴随战斗无人机', sub: '高空火力支援（武装模块第 6 波起可加装），升级实时解锁机身模块', items: SHOP_DRONE });
+  }
+  if (pet.owned) {
+    tabs.push({ id: 'pets', label: '宠物', title: '伴随宠物 · 形态切换', sub: '小鸟 / 直升机 / 战斗机 / 凤凰 / 小飞龙 / 小飞象——武装模块对所有形态生效，已拥有后免费切换', items: SHOP_PETS });
   }
   tabs.push({ id: 'armory', label: '换装 / 武器库', title: '武器库与装备栏', sub: '最多同时携带 4 把枪，换装后上方页签只显示当前携带枪支', armory: true, items: [] });
   return tabs;
@@ -7127,7 +7397,7 @@ function renderShop() {
       const btn = document.createElement('button');
       const cost = it.cost();
       const usable = it.once ? it.can() : !maxed;
-      btn.textContent = maxed ? '已满' : (it.once && !usable ? '已拥有' : '◆ ' + cost);
+      btn.textContent = maxed ? (it.maxedText || '已满') : (it.once && !usable ? '已拥有' : '◆ ' + cost);
       btn.disabled = !usable || coins < cost;
       btn.addEventListener('click', function () {
         if (btn.disabled) return;
