@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-12';
+const APP_BUILD = '2026-12-10-13';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +549,14 @@ const APP_BUILD = '2026-12-10-12';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.12', date: '2026-12-10', title: '彻底禁用自动切枪 · 脱战回血回归 · 打断提示修复',
+    items: [
+      '<b>彻底禁用自动切枪</b>：捡枪（含枪械箱掉落）只装进装备栏，绝不自动切换——无论是否在战斗中；没子弹也不会自动换枪；切枪只能人为操作（数字键 / 滚轮 / 补给站换装）。',
+      '<b>脱战回血回归</b>：脱离战斗 3 秒后开始缓慢回血 4/秒，被攻击立即停止并重新计时；草丛蹲守仍是立即回 6/秒。',
+      '<b>修复「换弹被打断！」提示永挂</b>：打断提示的倒计时变量漏了递减导致红字一直留在右下角（换枪也不消失），已修复，0.9 秒后正常清除。',
+    ],
+  },
   {
     ver: 'v2.11', date: '2026-12-10', title: '修复战斗中自动切枪 · LR-7 升级真·狙击枪 · 瞄准姿势拟人化',
     items: [
@@ -3014,23 +3022,11 @@ function setActiveSlot(slot) {
 }
 // 新枪解锁：同一种武器只允许装备一把；装备栏有空位就装进去并切过去，没空位就留在背包
 function autoEquip(w) {
-  // 交战中（开火/瞄准/刚开过枪 1.2 秒内）绝不自动切枪：新枪只装进装备栏，保持当前武器
-  const inCombat = mouseDown || aiming || (now - weapon.lastShot < 1.2 && weapon.lastShot > 0);
+  // 绝不自动切枪：新枪只装进装备栏，切枪只能人为操作（数字键/滚轮/补给站换装）
   const existing = loadout.indexOf(w);
-  if (existing >= 0) {
-    if (!inCombat) setActiveSlot(existing);
-    renderSlots();
-    updateHUD();
-    return existing;
-  }
+  if (existing >= 0) { renderSlots(); updateHUD(); return existing; }
   for (let i = 0; i < LOADOUT_MAX; i++) {
-    if (loadout[i] === null) {
-      loadout[i] = w;
-      if (!inCombat) { setActiveSlot(i); swapAnim = 1; }
-      renderSlots();
-      updateHUD();
-      return i;
-    }
+    if (loadout[i] === null) { loadout[i] = w; renderSlots(); updateHUD(); return i; }
   }
   renderSlots();
   return -1;
@@ -5457,7 +5453,7 @@ function usePickup(p) {
     a.unlocked = true;
     SFX.chime();
     const slot = autoEquip(p.gun);
-    if (slot >= 0) return '解锁 ' + a.def.name + ' · 已装到第 ' + (slot + 1) + ' 格';
+    if (slot >= 0) return '解锁 ' + a.def.name + ' · 已装到第 ' + (slot + 1) + ' 格（按数字键切换）';
     return '解锁 ' + a.def.name + ' · 装备栏满了，到补给站换装';
   }
   if (p.kind === 'can') {
@@ -6498,6 +6494,7 @@ function updateCombatHud(realDt) {
   } else {
     el.reloadRing.classList.remove('show', 'done');
     el.reloadBar.classList.remove('show');
+    reloadInterruptT -= realDt;
     if (reloadInterruptT > 0) {
       el.reloading.textContent = '换弹被打断！';
       el.reloading.style.color = 'var(--danger)';
@@ -7279,10 +7276,15 @@ function updatePlayer(dt) {
     player.inHedgeObj = inH;
   }
   player.inHedge = !!inH;
-  // 草丛回血：脱离战斗不再自动回血，只有蹲进绿篱才慢慢回（纳米修复每级 +40%）
-  if (inH && player.health < P.maxHealth) {
-    player.health = Math.min(P.maxHealth, player.health + 6 * (1 + 0.4 * upg.regen) * dt);
-    updateHUD();
+  // 回血：草丛蹲守立即回 6/秒；脱离战斗 3 秒后缓慢回 4/秒（被攻击重新计时，纳米修复每级 +40%）
+  if (player.health < P.maxHealth) {
+    if (inH) {
+      player.health = Math.min(P.maxHealth, player.health + 6 * (1 + 0.4 * upg.regen) * dt);
+      updateHUD();
+    } else if (now - player.lastHitTime > 3) {
+      player.health = Math.min(P.maxHealth, player.health + 4 * (1 + 0.4 * upg.regen) * dt);
+      updateHUD();
+    }
   }
   // 时效：隐蔽期间倒计时，用完要离开绿篱一会儿才能重新隐蔽
   if (inH) {
