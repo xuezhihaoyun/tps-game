@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-15';
+const APP_BUILD = '2026-12-10-16';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -553,7 +553,7 @@ const CHANGELOG_DATA = [
     ver: 'v2.14', date: '2026-12-10', title: '怪物削弱幅度回调至 5% · 无人机伤害恢复',
     items: [
       '<b>怪物削弱从 20% 收敛到约 5%</b>：近战伤害 13→12.4、炮手能量弹 11→10.5、弓箭手 12→11.4、飞行兵 6→5.7、喷火 14→13.3；血量成长 6/5→5.7/4.75 每波、近战速度成长 0.16→0.152/波、伤害成长统一 -5%；敌方护甲 2.5%→2.38%/波（上限保持 35%）；同屏与刷怪间隔恢复 9 只 / 0.85 秒。',
-      '<b>无人机伤害完全恢复</b>：武装模块恢复 14/秒、射速 0.35 秒/发、每级 +7（不削弱）；伴随位置保留肩下调整，不挡准星视线。',
+      '<b>无人机伤害完全恢复</b>：武装模块恢复 14/秒、射速 0.35 秒/发、每级 +7（不削弱）；伴随位置改为左肩上方偏前、整机缩小到 58%——像一只绕肩小飞行宠，彻底脱离越肩视线。',
       '<b>滚轮切枪移除保持不变</b>：切枪仍只保留数字键 1–4。',
     ],
   },
@@ -5919,6 +5919,8 @@ function buildDrone() {
   pet.radar = radar;
 
   g.traverse(function (o) { if (o.isMesh && o.material !== MD.blur && o.material !== MD.jet) o.castShadow = true; });
+  // 小宠物化：整机缩小到 58%，像一只绕肩伴飞的小飞行宠，不再挡画面
+  g.scale.setScalar(0.58);
   pet.group = g;
   scene.add(g);
   refreshDroneLook();
@@ -5957,12 +5959,12 @@ function updatePet(dt) {
   const pc = CFG.pet;
   const speed = pc.baseSpeed + pc.speedPerLevel * pet.speedLvl;
 
-  // 默认待在玩家身后左侧
-  // 待命点：右后方 2.6 米、高 2.55 米——在越肩镜头画面右上角之外，不挡准星
+  // 默认待在左肩上方偏前（右肩是越肩相机轴线，右后必挡画面）：小宠物绕肩伴飞
+  // 左向量 l = -r = (-cos, sin)，前向量 f = (-sin, -cos)：位置 = 人 + l×1.4 + f×0.5，高 +2.05
   _petGoal.set(
-    player.pos.x + Math.cos(yaw) * 0.9 + Math.sin(yaw) * 3.1,   // 再往右外侧挪，避开越肩视线
-    player.pos.y + 1.5,                                          // 高度降到肩下，不挡准星
-    player.pos.z - Math.sin(yaw) * 0.9 + Math.cos(yaw) * 3.1
+    player.pos.x - Math.cos(yaw) * 1.4 - Math.sin(yaw) * 0.5,
+    player.pos.y + 2.05,
+    player.pos.z + Math.sin(yaw) * 1.4 - Math.cos(yaw) * 0.5
   );
   let goalY = _petGoal.y;
 
