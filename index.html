@@ -42,7 +42,7 @@
 
   /* 左上：血量与护甲（货币与卡片槽下方，成组左对齐） */
   #vitals { position: absolute; left: 28px; top: 88px; width: 300px; }
-  #vitals .label { font-size: 11px; letter-spacing: .18em; opacity: .6; margin-bottom: 5px; }
+  #vitals .label { font-size: 13.5px; letter-spacing: .16em; opacity: .68; margin-bottom: 6px; }
   #arbar { height: 7px; background: rgba(6,10,16,.72); border: 1px solid rgba(255,255,255,.55);
     position: relative; overflow: hidden; margin-bottom: 9px; }
   #arfill { position: absolute; inset: 0; transform-origin: left center;
@@ -57,7 +57,7 @@
   #hpghost { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,235,235,.88); }
   #hpflash { position: absolute; inset: 0; background: rgba(255,255,255,.92); opacity: 0; pointer-events: none; }
   #hpnum { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-    font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff;
+    font-size: 15.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff;
     letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
   @keyframes hpPulse { 0%,100% { box-shadow: 0 0 0 rgba(255,70,60,0); } 50% { box-shadow: 0 0 14px rgba(255,70,60,.8); } }
   /* 推进器能量条（解锁后显示）：体力式，耗尽要充满才能再用 */
@@ -69,8 +69,8 @@
   #jetbar.depleted { border-color: rgba(255,110,90,.9); animation: hpPulse .8s ease-in-out infinite; }
   #jetbar.depleted #jetfill { background: linear-gradient(90deg, #a86a3a, #d89a4a); }
   #jetlabel { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
-    font-size: 9px; font-weight: 700; letter-spacing: .2em; color: rgba(255,255,255,.85);
-    text-shadow: 0 1px 2px rgba(0,0,0,.8); z-index: 1; }
+    font-size: 11px; font-weight: 700; letter-spacing: .16em; color: rgba(255,255,255,.9);
+    text-shadow: 0 1px 2px rgba(0,0,0,.85); z-index: 1; }
 
   /* 右下：弹药 */
   #weapon { position: absolute; right: 28px; bottom: 26px; text-align: right; }
@@ -192,7 +192,7 @@
   #items span { font-size: 12px; letter-spacing: .08em; padding: 3px 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.28); }
   #items span.empty { opacity: .35; }
   #cardsHud { position: absolute; top: 54px; left: 28px; display: flex; gap: 6px; }
-  #cardsHud span { font-size: 12px; letter-spacing: .08em; padding: 3px 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.28); }
+  #cardsHud span { font-size: 13.5px; letter-spacing: .08em; padding: 4px 9px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.28); }
   #cardsHud span.empty { opacity: .35; }
   #cardsHud span.cooling { opacity: .55; }
   #bossbar { position: absolute; top: 104px; left: 50%; transform: translateX(-50%); width: 360px; opacity: 0; transition: opacity .3s; }
@@ -390,7 +390,7 @@
     <div class="label">ARMOR <span id="arnum">0</span></div>
     <div id="arbar"><div id="arfill"></div></div>
     <div id="hpbar"><div id="hpghost"></div><div id="hpfill"></div><div id="hpflash"></div><div id="hpnum">100</div></div>
-    <div id="jetbar" class="hidden"><div id="jetfill"></div><div id="jetlabel">推进器</div></div>
+    <div id="jetbar"><div id="jetfill"></div><div id="jetlabel">体力</div></div>
   </div>
 
   <div id="weapon">
@@ -409,7 +409,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.8</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.9</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -430,15 +430,15 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.8</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.9</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
       <div><b>鼠标</b></div><span>转视角瞄准</span>
       <div><b>左键</b></div><span>射击（步枪按住连发，霰弹枪单发）</span>
       <div><b>右键</b></div><span>举枪精瞄（散布收紧）</span>
-      <div><b>Shift</b></div><span>疾跑</span>
-      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（耗能量，耗尽要充满）</span>
+      <div><b>Shift</b></div><span>疾跑（消耗体力，耗尽后要充满才能再跑）</span>
+      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（消耗体力，耗尽要充满）</span>
       <div><b>R</b></div><span>换弹（准星转圈提示进度，打空不会自动换弹）</span>
       <div><b>小地图 M</b></div><span>开关右上角小地图</span>
       <div><b>帮助 H</b></div><span>调出完整操作面板（打开时游戏暂停）</span>
@@ -456,7 +456,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.8</button>
+      <button id="logBtn">更新日志 · v2.9</button>
     </div>
   </div>
 </div>
@@ -464,7 +464,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.8</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.9</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -479,8 +479,8 @@
       <div><b>鼠标</b></div><span>转视角瞄准</span>
       <div><b>左键</b></div><span>射击（步枪按住连发，霰弹枪单发）</span>
       <div><b>右键</b></div><span>举枪精瞄（散布收紧）</span>
-      <div><b>Shift</b></div><span>疾跑</span>
-      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（耗能量，耗尽要充满）</span>
+      <div><b>Shift</b></div><span>疾跑（消耗体力，耗尽后要充满才能再跑）</span>
+      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（消耗体力，耗尽要充满）</span>
       <div><b>C</b></div><span>闪避翻滚，朝按着的方向滚一圈，没有无敌帧</span>
       <div><b>R</b></div><span>换弹（换弹中移速 -30%，切枪取消换弹且弹药不补充）</span>
       <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
@@ -509,8 +509,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.8';
-const APP_BUILD = '2026-12-10-3';
+const APP_VERSION = 'v2.9';
+const APP_BUILD = '2026-12-10-4';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -529,6 +529,14 @@ const APP_BUILD = '2026-12-10-3';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.9', date: '2026-12-10', title: '疾跑体力化 · 左上角文字放大',
+    items: [
+      '<b>疾跑消耗体力</b>：疾跑与推进器共用同一条体力条（左上角血条下方），疾跑耗 14/秒、满格约跑 7 秒；体力耗尽后要充满才能再跑（条变琥珀色脉冲）；推进器二段跳仍耗 50/次；回能规则不变——只有落地且没在疾跑才回 20/秒，空中不回复。',
+      '<b>体力条开局常显</b>：体力条不再等推进器解锁才出现，开局就有（疾跑第 1 波就用得上）；解锁推进器后二段跳共用这条体力。',
+      '<b>左上角文字放大</b>：护甲标签与数字 11→13.5px、血条内血量数字 12.5→15.5px、体力标签 9→11px、卡片槽字号同步加大。',
+    ],
+  },
   {
     ver: 'v2.8', date: '2026-12-10', title: '血条重做 · 换弹环 · 推进器二段跳 · 小地图 · 建模精修',
     items: [
@@ -620,7 +628,8 @@ const CFG = {
     jumpSpeed: 7.6, gravity: 20,                    // 实测基准：v2.7 顶点 0.91m 跳不上 1.2m 单层箱；7.6 → 实测顶点约 1.38m 稳上单层箱
     jetSpeed: 10.1,                                 // 推进器二段跳冲量：最坏触发点也够上 2.4m 双层箱（顶点约 2.55m）
     jetCost: 50,                                    // 每次二段跳耗一半能量：满能量连用两次，耗尽后要充满才能再用
-    jetRegenGround: 20,                             // 仅落地（地面/箱子/平台）时回能 20/秒，空中不回复（空罐到满约 5 秒）
+    sprintDrain: 14,                                // 疾跑耗体力 14/秒（与推进器共用体力条），满格约跑 7 秒
+    jetRegenGround: 20,                             // 仅落地（地面/箱子/平台）且不疾跑时回能 20/秒，空中不回复（空格到满约 5 秒）
     jetAccel: 26,
     maxHealth: 100, regenDelay: 5.0, regenRate: 8.0,
   },
@@ -6420,8 +6429,8 @@ function updateCombatHud(realDt) {
   // 空弹匣红字提示：打空后持续显示，开始换弹才消失
   const s0 = arsenal[curW];
   el.emptyHint.classList.toggle('show', state === 'playing' && !weapon.reloading && s0.mag <= 0);
-  // 推进器能量条逐帧刷新（回能平滑走，耗尽锁定变琥珀色脉冲）
-  el.jetbar.classList.toggle('hidden', !player.jetUnlocked);
+  // 体力条逐帧刷新（疾跑/推进器共用，回能平滑走，耗尽锁定变琥珀色脉冲）
+  el.jetbar.classList.remove('hidden');
   el.jetbar.classList.toggle('depleted', player.jetDepleted);
   el.jetfill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, player.jetEnergy / 100)).toFixed(3) + ')';
 }
@@ -7082,13 +7091,18 @@ function updatePlayer(dt) {
   if (keys['KeyD']) wish.add(right);
   if (keys['KeyA']) wish.sub(right);
 
-  const sprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !aiming && wish.lengthSq() > 0;
+  const sprintHeld = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !aiming && wish.lengthSq() > 0;
+  const sprinting = sprintHeld && player.jetEnergy > 0 && !player.jetDepleted;   // 体力耗尽（锁定）就不能跑
   let maxSpeed = aiming ? P.adsSpeed : (sprinting ? P.sprintSpeed : P.walkSpeed);
   if (weapon.reloading) maxSpeed *= 0.7;                             // 换弹期间移速降低 30%
   // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%
   if (modes.swamp && !upg.boots && fx.boots <= 0 && inSwamp(player.pos.x, player.pos.z)) maxSpeed *= 1 - CFG.modes.swampSlow;
   if (fx.stim > 0) maxSpeed *= 1.2;
   if (arsenal[curW].def.gatling && mouseDown && weapon.spin > 0.05) maxSpeed *= 0.6;   // 端着加特林开火走得慢
+  if (sprinting) {
+    player.jetEnergy = Math.max(0, player.jetEnergy - P.sprintDrain * dt);   // 疾跑持续掉体力
+    if (player.jetEnergy <= 0) player.jetDepleted = true;                     // 跑空了：锁定到充满
+  }
 
   dodge.cd = Math.max(0, dodge.cd - dt);
   if (dodge.active) {
@@ -7130,8 +7144,8 @@ function updatePlayer(dt) {
     }
   }
   spaceHeld = !!keys['Space'];
-  // 推进器回能：只有落地（地面/箱子/平台顶都算）才回，空中不回复；耗尽锁定状态下回满才解锁
-  if (player.jetUnlocked && player.jetEnergy < 100 && player.onGround) {
+  // 体力回能：只有落地（地面/箱子/平台顶都算）且没在疾跑才回，空中不回复；耗尽锁定状态下回满才解锁
+  if (player.jetEnergy < 100 && player.onGround && !sprinting) {
     player.jetEnergy = Math.min(100, player.jetEnergy + P.jetRegenGround * dt);
     if (player.jetDepleted && player.jetEnergy >= 100) player.jetDepleted = false;
   }
