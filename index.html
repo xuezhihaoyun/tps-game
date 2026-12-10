@@ -47,7 +47,7 @@
     position: relative; overflow: hidden; margin-bottom: 9px; }
   #arfill { position: absolute; inset: 0; transform-origin: left center;
     background: linear-gradient(90deg, #6f9cc4, #9fc4e4); transition: transform .12s linear; }
-  #hpbar { height: 16px; background: rgba(6,10,16,.72); border: 1.5px solid rgba(255,255,255,.9);
+  #hpbar { height: 22px; background: rgba(6,10,16,.72); border: 1.5px solid rgba(255,255,255,.9);
     position: relative; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.5); }
   #hpbar.lowhp { border-color: rgba(255,110,90,.95); animation: hpPulse .8s ease-in-out infinite; }
   #hpfill { position: absolute; inset: 0; width: 100%; transform-origin: left center;
@@ -57,11 +57,11 @@
   #hpghost { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,235,235,.88); }
   #hpflash { position: absolute; inset: 0; background: rgba(255,255,255,.92); opacity: 0; pointer-events: none; }
   #hpnum { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-    font-size: 15.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff;
+    font-size: 17px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff;
     letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
   @keyframes hpPulse { 0%,100% { box-shadow: 0 0 0 rgba(255,70,60,0); } 50% { box-shadow: 0 0 14px rgba(255,70,60,.8); } }
   /* 推进器能量条（解锁后显示）：体力式，耗尽要充满才能再用 */
-  #jetbar { position: relative; height: 8px; margin-top: 7px; background: rgba(6,10,16,.72);
+  #jetbar { position: relative; height: 17px; margin-top: 8px; background: rgba(6,10,16,.72);
     border: 1px solid rgba(255,255,255,.4); overflow: hidden; }
   #jetbar.hidden { display: none; }
   #jetfill { position: absolute; inset: 0; transform-origin: left center;
@@ -69,8 +69,8 @@
   #jetbar.depleted { border-color: rgba(255,110,90,.9); animation: hpPulse .8s ease-in-out infinite; }
   #jetbar.depleted #jetfill { background: linear-gradient(90deg, #a86a3a, #d89a4a); }
   #jetlabel { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
-    font-size: 11px; font-weight: 700; letter-spacing: .16em; color: rgba(255,255,255,.9);
-    text-shadow: 0 1px 2px rgba(0,0,0,.85); z-index: 1; }
+    font-size: 12.5px; line-height: 1; font-weight: 700; letter-spacing: .16em; color: rgba(255,255,255,.95);
+    text-shadow: 0 1px 2px rgba(0,0,0,.9); z-index: 1; }
 
   /* 右下：弹药 */
   #weapon { position: absolute; right: 28px; bottom: 26px; text-align: right; }
@@ -409,7 +409,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.9</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.10</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -430,7 +430,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.9</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.10</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -456,7 +456,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.9</button>
+      <button id="logBtn">更新日志 · v2.10</button>
     </div>
   </div>
 </div>
@@ -464,7 +464,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.9</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.10</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -509,8 +509,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.9';
-const APP_BUILD = '2026-12-10-4';
+const APP_VERSION = 'v2.10';
+const APP_BUILD = '2026-12-10-7';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -530,11 +530,20 @@ const APP_BUILD = '2026-12-10-4';
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
   {
+    ver: 'v2.10', date: '2026-12-10', title: '回血机制重做（草丛回血）· 血条体力条定稿',
+    items: [
+      '<b>脱离战斗不再自动回血</b>：移除原「脱战 5 秒后自动回血 8/秒」机制，血量只靠草丛、拾取医疗包与补给站恢复。',
+      '<b>新增草丛回血</b>：蹲进绿篱每秒回 6 点生命（满血不回）；隐蔽与回血绑定，蹲草丛本来就要冒被发现的风险，回血节奏即战术选择。',
+      '<b>纳米修复升级重做</b>：改为「草丛回血速度 +40%/级」（6 → 8.4 → 10.8 → 13.2 点/秒）。',
+      '<b>血条体力条尺寸定稿</b>：血条加高到 22px、体力条加高到 17px，血量数字 17px、「体力」标签 12.5px 完整显示不再被裁切；护甲标签 13.5px。',
+    ],
+  },
+  {
     ver: 'v2.9', date: '2026-12-10', title: '疾跑体力化 · 左上角文字放大',
     items: [
       '<b>疾跑消耗体力</b>：疾跑与推进器共用同一条体力条（左上角血条下方），疾跑耗 14/秒、满格约跑 7 秒；体力耗尽后要充满才能再跑（条变琥珀色脉冲）；推进器二段跳仍耗 50/次；回能规则不变——只有落地且没在疾跑才回 20/秒，空中不回复。',
       '<b>体力条开局常显</b>：体力条不再等推进器解锁才出现，开局就有（疾跑第 1 波就用得上）；解锁推进器后二段跳共用这条体力。',
-      '<b>左上角文字放大</b>：护甲标签与数字 11→13.5px、血条内血量数字 12.5→15.5px、体力标签 9→11px、卡片槽字号同步加大。',
+      '<b>左上角文字放大</b>：护甲标签与数字 11→13.5px、血条加高 16→18px 且血量数字 12.5→16.5px、体力条加高 8→14px 且「体力」标签 9→12px（不再被条体裁切）、卡片槽字号同步加大。',
     ],
   },
   {
@@ -631,7 +640,7 @@ const CFG = {
     sprintDrain: 14,                                // 疾跑耗体力 14/秒（与推进器共用体力条），满格约跑 7 秒
     jetRegenGround: 20,                             // 仅落地（地面/箱子/平台）且不疾跑时回能 20/秒，空中不回复（空格到满约 5 秒）
     jetAccel: 26,
-    maxHealth: 100, regenDelay: 5.0, regenRate: 8.0,
+    maxHealth: 100,
   },
   camera: {
     distance: 4.6, adsDistance: 2.5,
@@ -6807,7 +6816,7 @@ const SHOP_SURVIVAL = [
   { name: '复合装甲', desc: '受到的所有伤害 -6%', max: 3,
     level: function () { return upg.armorReduce; }, cost: function () { return price(100, upg.armorReduce); },
     buy: function () { upg.armorReduce++; } },
-  { name: '纳米修复', desc: '脱战回血提前 1 秒、速度 +40%', max: 3,
+  { name: '纳米修复', desc: '草丛回血速度 +40%（蹲进绿篱每秒回 6/8.4/10.8/13.2 点）', max: 3,
     level: function () { return upg.regen; }, cost: function () { return price(80, upg.regen); },
     buy: function () { upg.regen++; } },
 ];
@@ -7192,6 +7201,11 @@ function updatePlayer(dt) {
     player.inHedgeObj = inH;
   }
   player.inHedge = !!inH;
+  // 草丛回血：脱离战斗不再自动回血，只有蹲进绿篱才慢慢回（纳米修复每级 +40%）
+  if (inH && player.health < P.maxHealth) {
+    player.health = Math.min(P.maxHealth, player.health + 6 * (1 + 0.4 * upg.regen) * dt);
+    updateHUD();
+  }
   // 时效：隐蔽期间倒计时，用完要离开绿篱一会儿才能重新隐蔽
   if (inH) {
     player.hedgeOutT = 0;
@@ -7219,13 +7233,6 @@ function updatePlayer(dt) {
   updateStealthHud(inH, hiddenNow);
   trailT += dt;
   if (trailT >= 0.1) { trailT = 0; playerTrail.unshift(player.pos.clone()); if (playerTrail.length > 12) playerTrail.pop(); }
-
-  // 生命回复
-  // 纳米修复每级：提前 1 秒开始回血，回血速度 +40%
-  if (now - player.lastHitTime > P.regenDelay - upg.regen && player.health < P.maxHealth) {
-    player.health = Math.min(P.maxHealth, player.health + P.regenRate * (1 + 0.4 * upg.regen) * dt);
-    updateHUD();
-  }
 
   playerRig.position.copy(player.pos);
   playerRig.rotation.y = yaw;
