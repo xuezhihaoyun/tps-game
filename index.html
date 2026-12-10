@@ -24,6 +24,8 @@
     transform: translate(-50%, -50%); transition: opacity .12s; }
   #crosshair div { position: absolute; background: rgba(255,255,255,.9);
     box-shadow: 0 0 3px rgba(0,0,0,.8); }
+  #crosshair.hitfx div { background: #ffd24d !important; box-shadow: 0 0 5px rgba(0,0,0,.9); }
+  #crosshair.killfx div { background: #ff5a4a !important; box-shadow: 0 0 6px rgba(255,60,50,.8); }
   .ch-t { left: 50%; top: 0; width: 2px; height: 8px; margin-left: -1px; }
   .ch-b { left: 50%; bottom: 0; width: 2px; height: 8px; margin-left: -1px; }
   .ch-l { top: 50%; left: 0; height: 2px; width: 8px; margin-top: -1px; }
@@ -38,21 +40,101 @@
   #hitmarker .a { left: 50%; top: 0; width: 2px; height: 22px; margin-left: -1px; }
   #hitmarker .b { top: 50%; left: 0; height: 2px; width: 22px; margin-top: -1px; }
 
-  /* 左下：血量 */
-  #vitals { position: absolute; left: 28px; bottom: 26px; width: 260px; }
-  #vitals .label { font-size: 11px; letter-spacing: .18em; opacity: .6; margin-bottom: 6px; }
-  #hpbar { height: 12px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
-    position: relative; overflow: hidden; }
+  /* 左上：血量与护甲（货币与卡片槽下方，成组左对齐） */
+  #vitals { position: absolute; left: 28px; top: 88px; width: 300px; }
+  #vitals .label { font-size: 11px; letter-spacing: .18em; opacity: .6; margin-bottom: 5px; }
+  #arbar { height: 7px; background: rgba(6,10,16,.72); border: 1px solid rgba(255,255,255,.55);
+    position: relative; overflow: hidden; margin-bottom: 9px; }
+  #arfill { position: absolute; inset: 0; transform-origin: left center;
+    background: linear-gradient(90deg, #6f9cc4, #9fc4e4); transition: transform .12s linear; }
+  #hpbar { height: 16px; background: rgba(6,10,16,.72); border: 1.5px solid rgba(255,255,255,.9);
+    position: relative; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.5); }
+  #hpbar.lowhp { border-color: rgba(255,110,90,.95); animation: hpPulse .8s ease-in-out infinite; }
   #hpfill { position: absolute; inset: 0; width: 100%; transform-origin: left center;
     background: linear-gradient(90deg, #4dd0ff, #7bdc6a); transition: transform .12s linear; }
-  #hpnum { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  #hpfill.mid { background: linear-gradient(90deg, #d8a92f, #ffd24d); }
+  #hpfill.low { background: linear-gradient(90deg, #ff5a4a, #ff8a3d); }
+  #hpghost { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,235,235,.88); }
+  #hpflash { position: absolute; inset: 0; background: rgba(255,255,255,.92); opacity: 0; pointer-events: none; }
+  #hpnum { position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff;
+    letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+  @keyframes hpPulse { 0%,100% { box-shadow: 0 0 0 rgba(255,70,60,0); } 50% { box-shadow: 0 0 14px rgba(255,70,60,.8); } }
+  /* 推进器能量条（解锁后显示）：体力式，耗尽要充满才能再用 */
+  #jetbar { position: relative; height: 8px; margin-top: 7px; background: rgba(6,10,16,.72);
+    border: 1px solid rgba(255,255,255,.4); overflow: hidden; }
+  #jetbar.hidden { display: none; }
+  #jetfill { position: absolute; inset: 0; transform-origin: left center;
+    background: linear-gradient(90deg, #2fa8d8, #4dd0ff); transition: transform .15s linear; }
+  #jetbar.depleted { border-color: rgba(255,110,90,.9); animation: hpPulse .8s ease-in-out infinite; }
+  #jetbar.depleted #jetfill { background: linear-gradient(90deg, #a86a3a, #d89a4a); }
+  #jetlabel { position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+    font-size: 9px; font-weight: 700; letter-spacing: .2em; color: rgba(255,255,255,.85);
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); z-index: 1; }
 
   /* 右下：弹药 */
   #weapon { position: absolute; right: 28px; bottom: 26px; text-align: right; }
   #ammo { font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
   #ammo .res { font-size: 20px; opacity: .5; }
+  #ammo.low { color: var(--danger); animation: ammoBlink .55s steps(2, start) infinite; }
+  @keyframes ammoBlink { 0%,49% { opacity: 1; } 50%,100% { opacity: .28; } }
   #wname { font-size: 11px; letter-spacing: .18em; opacity: .6; margin-top: 6px; }
   #reloading { color: var(--accent); font-size: 13px; letter-spacing: .1em; height: 18px; }
+  /* 弹药辅助进度条（与准星换弹环同步） */
+  #reloadBar { width: 132px; height: 5px; margin-left: auto; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.25); position: relative; overflow: hidden; opacity: 0; }
+  #reloadBar.show { opacity: 1; }
+  #reloadBarFill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0);
+    background: var(--accent); }
+  /* 准星换弹环：12 点起顺时针转满一圈 = 换弹完成 */
+  #reloadRing { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px;
+    opacity: 0; transition: opacity .1s; pointer-events: none; }
+  #reloadRing.show { opacity: 1; }
+  #reloadRing svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  #reloadRing circle { fill: none; stroke-linecap: round; }
+  #reloadRing .rr-bg { stroke: rgba(8,12,18,.5); stroke-width: 5; }
+  #rrFg { stroke: var(--accent); stroke-width: 5; stroke-dasharray: 194.78; stroke-dashoffset: 194.78;
+    filter: drop-shadow(0 0 4px rgba(0,0,0,.65)); }
+  #reloadRing.done #rrFg { stroke: #7bdc6a; }
+  #reloadRing.flash #rrFg { stroke: #eafff0; }
+  #rrText { position: absolute; left: 0; right: 0; bottom: -18px; text-align: center;
+    font-size: 11px; font-weight: 600; letter-spacing: .22em; color: rgba(255,255,255,.92);
+    text-shadow: 0 1px 3px rgba(0,0,0,.85); }
+  /* 空弹匣红色提示（准星下方，换弹开始才消失） */
+  #emptyHint { position: absolute; left: 50%; top: 55%; transform: translateX(-50%);
+    font-size: 14px; font-weight: 700; letter-spacing: .1em; color: var(--danger);
+    text-shadow: 0 1px 4px rgba(0,0,0,.9); opacity: 0; }
+  #emptyHint.show { opacity: 1; animation: ammoBlink .7s steps(2, start) infinite; }
+  #emptyHint b { border: 1px solid rgba(255,90,90,.8); padding: 0 5px; }
+  /* 右上：小地图 */
+  #minimap { position: absolute; top: 22px; right: 28px; width: 160px; height: 160px;
+    background: rgba(6,10,16,.66); border: 1px solid rgba(255,255,255,.35);
+    box-shadow: 0 2px 12px rgba(0,0,0,.45); }
+  /* 首次进入的分步引导（下方中央一行小字） */
+  #tutHint { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: .1em; color: rgba(255,255,255,.92);
+    text-shadow: 0 1px 4px rgba(0,0,0,.9); white-space: nowrap; opacity: 0; }
+  #tutHint.show { opacity: 1; }
+  #tutHint b { color: var(--accent); }
+  /* 操作面板（按 H，打开时暂停） */
+  #helpPanel { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(6,9,14,.84); backdrop-filter: blur(5px); z-index: 9; }
+  #helpPanel.hidden { display: none; }
+  #helpPanel .panel { width: min(640px, calc(100vw - 32px)); max-height: min(600px, calc(100vh - 40px));
+    display: flex; flex-direction: column; padding: 22px 26px;
+    background: rgba(18,24,33,.97); border: 1px solid rgba(77,208,255,.32); box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #helpPanel .cl-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255,255,255,.12); flex: 0 0 auto; }
+  #helpPanel h2 { font-size: 19px; letter-spacing: .1em; }
+  #helpClose { font: inherit; font-size: 13px; padding: 5px 11px; color: var(--hud); background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.22); cursor: pointer; }
+  #helpClose:hover { border-color: var(--accent); color: #fff; }
+  #helpKeys { margin-top: 14px; display: grid; grid-template-columns: 110px 1fr; gap: 8px 16px; font-size: 14px;
+    overflow-y: auto; padding-right: 6px; }
+  #helpKeys b { display: inline-block; padding: 2px 8px; background: rgba(255,255,255,.1);
+    border: 1px solid rgba(255,255,255,.18); border-radius: 4px; font-weight: 600;
+    font-size: 12px; letter-spacing: .05em; }
+  #helpKeys span { opacity: .78; }
 
   /* 顶部：波次与分数 */
   #top { position: absolute; top: 22px; left: 50%; transform: translateX(-50%); text-align: center; }
@@ -101,11 +183,7 @@
   #countdown.show { opacity: 1; }
   #stealth { font-size: 14px; letter-spacing: .12em; color: #9be8a0; margin-top: 4px; opacity: 0; transition: opacity .2s; }
   #stealth.show { opacity: 1; }
-  /* 右下角快捷键：换弹键常驻，弹匣快空时高亮 */
-  #keyhints { display: flex; gap: 14px; justify-content: flex-end; margin-top: 12px; font-size: 13px; letter-spacing: .06em; opacity: .78; }
-  #keyhints b { display: inline-block; padding: 1px 6px; margin-right: 5px; border: 1px solid rgba(255,255,255,.4); border-radius: 4px; font-weight: 700; }
-  #keyhints span.urgent { opacity: 1; color: var(--accent); }
-  #keyhints span.urgent b { border-color: var(--accent); }
+  /* 受击提示与临时提示（原常驻键位行已删除，按键说明在操作面板 H 里） */
   #fx { font-size: 13px; letter-spacing: .08em; color: var(--ok); margin-top: 4px; min-height: 16px; }
   #streak { position: absolute; top: 48px; right: 28px; font-size: 14px; font-weight: 700; letter-spacing: .06em; color: #ffb020; text-align: right; }
   #goggleTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
@@ -130,7 +208,8 @@
   #fsBtn, #fsBtn2, #logBtn { pointer-events: auto; font: 12px/1 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: var(--hud);
     background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.35); padding: 6px 12px; cursor: pointer; opacity: .82; }
   #fsBtn:hover, #fsBtn2:hover, #logBtn:hover { opacity: 1; border-color: var(--accent); color: #fff; }
-  #fsBtn { position: absolute; top: 84px; right: 28px; }
+  #fsBtn { position: absolute; top: 206px; right: 28px; padding: 4px 9px; font-size: 11px; }
+  #streak { position: absolute; top: 188px; right: 28px; font-size: 14px; font-weight: 700; letter-spacing: .06em; color: #ffb020; text-align: right; }
   .menu-actions { display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
   #fsBtn2, #logBtn { position: relative; margin-top: 0; }
   #logBtn { border-color: rgba(77,208,255,.5); color: #bfefff; }
@@ -187,7 +266,7 @@
     border-top-color: rgba(255,70,80,.95); opacity: 0; pointer-events: none;
     filter: drop-shadow(0 0 6px rgba(255,40,60,.8)); }
 
-  #mute { position: absolute; top: 22px; right: 28px; font-size: 11px; letter-spacing: .15em; opacity: .7; }
+  #mute { position: absolute; top: 230px; right: 28px; font-size: 11px; letter-spacing: .15em; opacity: .7; }
 
   /* 护甲条：宽度随护甲上限变长，能直观看到升级效果 */
   #arbar { height: 8px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2);
@@ -280,14 +359,21 @@
     <div class="ch-l"></div><div class="ch-r"></div>
     <div class="ch-dot"></div>
   </div>
+  <div id="reloadRing">
+    <svg viewBox="0 0 72 72"><circle class="rr-bg" cx="36" cy="36" r="31"/><circle id="rrFg" cx="36" cy="36" r="31"/></svg>
+    <div id="rrText">换弹中</div>
+  </div>
+  <div id="emptyHint">弹药耗尽，按 <b>R</b> 换弹</div>
   <div id="hitmarker"><div class="a"></div><div class="b"></div></div>
   <div id="dmgdir"></div>
   <div id="dmgnums"></div>
   <div id="notice"></div>
-  <div id="mute" class="hidden">静音 · M</div>
+  <div id="mute" class="hidden">静音 · N</div>
   <div id="streak"></div>
   <div id="cardsHud"></div>
   <button id="fsBtn" title="全屏（快捷键 Q）">全屏</button>
+  <canvas id="minimap" width="320" height="320"></canvas>
+  <div id="tutHint"></div>
   <div id="bossbar"><div id="bossname">重装督军</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 
   <div id="top">
@@ -303,19 +389,18 @@
   <div id="vitals">
     <div class="label">ARMOR <span id="arnum">0</span></div>
     <div id="arbar"><div id="arfill"></div></div>
-    <div class="label">HEALTH</div>
-    <div id="hpbar"><div id="hpfill"></div></div>
-    <div id="hpnum">100</div>
+    <div id="hpbar"><div id="hpghost"></div><div id="hpfill"></div><div id="hpflash"></div><div id="hpnum">100</div></div>
+    <div id="jetbar" class="hidden"><div id="jetfill"></div><div id="jetlabel">推进器</div></div>
   </div>
 
   <div id="weapon">
     <div id="petStatus"></div>
     <div id="items"></div>
     <div id="slots"></div>
+    <div id="reloadBar"><div id="reloadBarFill"></div></div>
     <div id="reloading"></div>
     <div id="ammo">30<span class="res"> / 120</span></div>
     <div id="wname">MK-4 CARBINE</div>
-    <div id="keyhints"><span id="hintReload"><b>R</b>换弹</span><span><b>C</b>闪避</span><span><b>F/G</b>道具</span><span><b>V/B</b>卡片</span><span><b>Enter</b>补给站</span></div>
   </div>
 
   <div id="banner"></div>
@@ -324,7 +409,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.7</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.8</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -345,7 +430,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.7</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.8</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -353,21 +438,25 @@
       <div><b>左键</b></div><span>射击（步枪按住连发，霰弹枪单发）</span>
       <div><b>右键</b></div><span>举枪精瞄（散布收紧）</span>
       <div><b>Shift</b></div><span>疾跑</span>
-      <div><b>空格</b></div><span>跳跃</span>
-      <div><b>R</b></div><span>换弹（右下角常驻提示）</span>
+      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（耗能量，耗尽要充满）</span>
+      <div><b>R</b></div><span>换弹（准星转圈提示进度，打空不会自动换弹）</span>
+      <div><b>小地图 M</b></div><span>开关右上角小地图</span>
+      <div><b>帮助 H</b></div><span>调出完整操作面板（打开时游戏暂停）</span>
       <div><b>C</b></div><span>闪避翻滚，朝按着的方向滚一圈，没有无敌帧</span>
       <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
       <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
       <div><b>Q</b></div><span>全屏</span>
       <div><b>1 – 4</b></div><span>切换装备栏四格里的枪（滚轮也可以）。解锁的新枪在补给站里换装</span>
       <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
-      <div><b>M</b></div><span>静音（音效和背景音乐一起关）</span>
+      <div><b>M</b></div><span>开关小地图</span>
+      <div><b>H</b></div><span>操作面板（暂停）</span>
+      <div><b>N</b></div><span>静音（音效和背景音乐一起关）</span>
       <div><b>Esc</b></div><span>暂停</span>
     </div>
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.7</button>
+      <button id="logBtn">更新日志 · v2.8</button>
     </div>
   </div>
 </div>
@@ -375,10 +464,34 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.7</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.8</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
+  </div>
+</div>
+
+<div id="helpPanel" class="hidden">
+  <div class="panel">
+    <div class="cl-head"><h2>操作面板</h2><button id="helpClose">关闭（H）</button></div>
+    <div id="helpKeys">
+      <div><b>W A S D</b></div><span>移动</span>
+      <div><b>鼠标</b></div><span>转视角瞄准</span>
+      <div><b>左键</b></div><span>射击（步枪按住连发，霰弹枪单发）</span>
+      <div><b>右键</b></div><span>举枪精瞄（散布收紧）</span>
+      <div><b>Shift</b></div><span>疾跑</span>
+      <div><b>空格</b></div><span>跳跃；解锁推进器后空中再按一次二段跳（耗能量，耗尽要充满）</span>
+      <div><b>C</b></div><span>闪避翻滚，朝按着的方向滚一圈，没有无敌帧</span>
+      <div><b>R</b></div><span>换弹（换弹中移速 -30%，切枪取消换弹且弹药不补充）</span>
+      <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
+      <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
+      <div><b>1 – 4</b></div><span>切换装备栏四格里的枪（滚轮也可以）</span>
+      <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
+      <div><b>M</b></div><span>开关小地图</span>
+      <div><b>Q</b></div><span>全屏</span>
+      <div><b>N</b></div><span>静音</span>
+      <div><b>Esc</b></div><span>暂停</span>
+    </div>
   </div>
 </div>
 
@@ -396,8 +509,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.7';
-const APP_BUILD = '2026-12-10-1';
+const APP_VERSION = 'v2.8';
+const APP_BUILD = '2026-12-10-2';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -416,6 +529,21 @@ const APP_BUILD = '2026-12-10-1';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.8', date: '2026-12-10', title: '血条重做 · 换弹环 · 推进器二段跳 · 小地图 · 建模精修',
+    items: [
+      '<b>血条移位重做</b>：血条与护甲条从左下角移到左上角货币/卡片槽下方，血条加宽到 300×16px 白描边深色底槽，血量数字移入条内；低于 50% 变黄、低于 30% 变红脉冲，受击先闪白、掉血段延迟 0.3 秒消失；低血量整屏泛粉减弱。',
+      '<b>换弹转圈进度</b>：准星外圈从 12 点顺时针转满一圈 = 换弹完成，右下弹药条同步；换弹移速 -30%、不能射击、闪避不取消、切枪取消且弹药不补充、满弹匣按 R 无反应；完成时准星环闪绿 + 咡哒上膛声，换弹中左手有取装弹匣动作。',
+      '<b>空弹与低弹药提示</b>：弹药 ≤5 发数字红闪；打空后不再自动换弹，长按射击只发干脆的机械空击声（0.2 秒一声），准星下方红字「弹药耗尽，按 R 换弹」，开始换弹才消失。',
+      '<b>背包推进器二段跳</b>：普通跳实测基准 0.91m 调至约 1.37m（稳上 1.2m 单层箱、上不了 2.4m 双层箱）；第 2 波后进补给站免费解锁推进器，空中再按空格触发，背包双喷口喷焰、保留水平动量、每次腾空一次、高处落下无伤害；双层箱顶与平台箱顶放永久补给，解锁前看得见拿不到。',
+      '<b>小地图</b>：右上角 160×160 半透明小地图，随视角旋转，玩家白色箭头居中；28m 内敌人红点（远近决定大小亮度），超出半径在边缘显示方向箭头，精英/Boss 用大号菱形；M 键开关，补给点绿色十字标出；全屏按钮缩小让位、静音改到 N。',
+      '<b>建模精修</b>：主角腿加粗加长、肩部加宽、重做战术头盔（帽檐/护目镜/耳罩）与分层背包（主仓/侧袋/提手/双喷口）；持枪抬高至抵肩位，越肩视角下枪身完整可见；敌人加盔顶件与肩甲差异化；近战兵挥刀前蓄力 0.3 秒刀光预亮。',
+      '<b>场景与反馈</b>：板条箱倒角、地面裂纹车辙、高墙窗格亮窗、灬木双色球簇、轮廓光与脚下接触阴影；子弹分材质反馈（墙火花/地面扬尘），准星命中变色、击杀变红。',
+      '<b>操作提示重构</b>：删除底部常驻键位行；首次进入分步引导（移动→瞄准→射击→换弹→跳跃，完成即进下一步，本地记住不再出现）；按 H 调出完整操作面板（打开时暂停）；战斗中只保留几秒自动消失的临时提示。',
+      '<b>无人机改为纯伴随</b>：取消无人机拾取/送回功能，材料包全部由人物自己走过去拾取；无人机保留伴随飞行与武装模块，武装模块第 6 波起才在补给站开放加装（原「拾取半径」升级随之下架）。',
+      '<b>召唤兵限额</b>：召唤兵与督军共享全场召唤小兵上限 6→4 只，到场即停，不再无限召。',
+    ],
+  },
   {
     ver: 'v2.7', date: '2026-12-10', title: '全 50 波深度巡检：10 项隐藏 Bug 修复',
     items: [
@@ -488,7 +616,11 @@ const CFG = {
     radius: 0.42, height: 1.75, eyeHeight: 1.5,
     walkSpeed: 5.2, sprintSpeed: 8.4, adsSpeed: 3.0,
     accel: 60, friction: 12,
-    jumpSpeed: 6.2, gravity: 20,
+    jumpSpeed: 7.6, gravity: 20,                    // 实测基准：v2.7 顶点 0.91m 跳不上 1.2m 单层箱；7.6 → 实测顶点约 1.38m 稳上单层箱
+    jetSpeed: 10.1,                                 // 推进器二段跳冲量：最坏触发点也够上 2.4m 双层箱（顶点约 2.55m）
+    jetCost: 50,                                    // 每次二段跳耗一半能量：满能量连用两次，耗尽后要充满才能再用
+    jetRegenGround: 20,                             // 仅落地（地面/箱子/平台）时回能 20/秒，空中不回复（空罐到满约 5 秒）
+    jetAccel: 26,
     maxHealth: 100, regenDelay: 5.0, regenRate: 8.0,
   },
   camera: {
@@ -591,8 +723,8 @@ const CFG = {
   dodge: { speed: 13, dur: 0.45, cooldown: 1.5 },
   // 红色油桶可打爆（伤害随波次递增，大范围高伤+击退，每 3 波自动补充新油桶）
   barrel: { health: 28, radius: 7.5, damage: 165, damagePerWave: 12 },
-  // 拾取无人机：商店里买，自动去捡附近掉落送回来
-  pet: { price: 90, fromWave: 2, baseRadius: 16, radiusPerLevel: 6, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35,
+  // 伴随无人机：商店里买，跟着玩家飞（材料包全部由玩家自己走过去拾取）；武装模块第 6 波起可在商店加装
+  pet: { price: 90, fromWave: 2, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35,
     // 武装模块：无人机自动朝最近的敌人开小口径电光弹，伤害低，是助攻不是主力
     combatFromWave: 6, gunPrice: 120, gunDps: 14, gunRange: 14, fireInterval: 0.35, gunDpsPerLevel: 7, gunMaxLevel: 2 },
   // 清波宝箱：掉在离玩家这段距离的空地上，金币保底再随机一样
@@ -669,7 +801,7 @@ const CFG = {
   // 召唤兵：第 42 波起。躲在后排不停召小兵，自己不硬；先把它点掉，小兵就断了
   summoner: {
     health: 160, speed: 3.0, keepMin: 12, keepMax: 24, fromWave: 42, maxAlive: 1,
-    summonCooldown: 5.5, summonCount: 1, maxMinions: 6, score: 250,
+    summonCooldown: 5.5, summonCount: 1, maxMinions: 4, score: 250,   // 全场召唤小兵共享上限 4 只（实测 6 只时场面太挤）
   },
   // 最终 Boss：第 50 波的机械恐龙。体高约 7 米（屏幕装得下），扫射激光 + 冲撞 + 近身尾扫
   dino: {
@@ -740,6 +872,10 @@ const SUN_DIR = SUN_OFFSET.clone().normalize();
 
 // 补光：从反方向压一点轮廓，避免背面全黑
 const fill = new THREE.DirectionalLight(0x8fb0d8, 1.15);
+// 轮廓光：从太阳反方向扫一道冷蓝边光，角色和箱子边缘不再糊成一团
+const rim = new THREE.DirectionalLight(0x9fc8ff, 0.55);
+rim.position.set(-40, 22, 46);
+scene.add(rim);
 fill.position.set(-18, 14, -20);
 scene.add(fill);
 
@@ -1318,6 +1454,23 @@ const GROUND_TEX = (function () {
       g.fillStyle = zn[0]; g.fillRect(W(zn[1]), W(zn[2]), ARENA * m, ARENA * m);
     });
     speckle(g, S, S, 90000, 0.09);
+    // 地面裂纹与磨损痕迹（程序化：随机折线裂缝 + 车辙磨痕）
+    g.strokeStyle = 'rgba(20,23,27,0.42)';
+    for (let ci = 0; ci < 14; ci++) {
+      let cx2 = W((Math.random() * 2 - 1) * (ARENA - 4)), cz2 = W((Math.random() * 2 - 1) * (ARENA - 4));
+      g.lineWidth = (0.04 + Math.random() * 0.05) * m;
+      g.beginPath(); g.moveTo(cx2, cz2);
+      for (let seg = 0; seg < 4 + Math.random() * 4; seg++) {
+        cx2 += (Math.random() - 0.5) * 3.2 * m; cz2 += (Math.random() - 0.5) * 3.2 * m;
+        g.lineTo(cx2, cz2);
+      }
+      g.stroke();
+    }
+    g.strokeStyle = 'rgba(38,42,47,0.30)';
+    for (let ti = 0; ti < 5; ti++) {
+      const ty = W((Math.random() * 2 - 1) * ARENA), tx0 = W((Math.random() * 2 - 1) * ARENA);
+      g.lineWidth = 0.5 * m; g.beginPath(); g.moveTo(tx0, ty); g.lineTo(tx0 + (8 + Math.random() * 14) * m, ty + (Math.random() - 0.5) * 2 * m); g.stroke();
+    }
     for (let i = 0; i < 70; i++) {
       const x = W((Math.random() * 2 - 1) * ARENA), z = W((Math.random() * 2 - 1) * ARENA);
       const r = (1 + Math.random() * 4) * m;
@@ -1394,6 +1547,35 @@ addBox(1, WALL_H, ARENA * 2,  ARENA, 0, WALL_MAT);
   scene.add(box(0.05, 0.08, ARENA * 2 - 2, TRIM.light, -face, 3.4, 0));
   scene.add(box(0.05, 0.08, ARENA * 2 - 2, TRIM.light, face, 3.4, 0));
 
+  // 围墙内侧窗格亮窗：两排长条窗带，少量亮窗打破灰蓝方盒感（不引入新色）
+  (function wallWindows() {
+    const wtex = canvasTex(128, 128, function (g2, w2, h2) {
+      g2.fillStyle = 'rgba(30,36,44,0.9)'; g2.fillRect(0, 0, w2, h2);
+      for (let wy = 0; wy < 2; wy++) for (let wx = 0; wx < 4; wx++) {
+        const lit = Math.random() < 0.3;
+        g2.fillStyle = lit ? 'rgba(255,214,140,0.95)' : 'rgba(56,64,74,0.92)';
+        g2.fillRect(6 + wx * 30, 10 + wy * 58, 20, 40);
+      }
+    });
+    wtex.wrapS = wtex.wrapT = THREE.RepeatWrapping;
+    const mkBand = function (w, d, x, z, rotY, len) {
+      const m2 = new THREE.MeshBasicMaterial({ map: wtex.clone(), transparent: true, opacity: 0.85 });
+      m2.map.needsUpdate = true;
+      m2.map.wrapS = m2.map.wrapT = THREE.RepeatWrapping;
+      m2.map.repeat.set(Math.round(len / 6), 1);
+      for (const yy of [2.35, 3.15]) {
+        const band = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.62), m2);
+        band.position.set(x, yy, z);
+        band.rotation.y = rotY;
+        scene.add(band);
+      }
+    };
+    mkBand(0, 0, 0, -face, 0, ARENA * 2 - 4);
+    mkBand(0, 0, 0, face, Math.PI, ARENA * 2 - 4);
+    mkBand(0, 0, -face, 0, Math.PI / 2, ARENA * 2 - 4);
+    mkBand(0, 0, face, 0, -Math.PI / 2, ARENA * 2 - 4);
+  })();
+
   // 立柱：一个 InstancedMesh 画完，碰撞盒单独登记
   const PH = WALL_H + 0.8;
   const pts = [];
@@ -1443,7 +1625,46 @@ function dressBlock(mesh, w, h, d, style) {
     mesh.add(box(w + 0.02, 0.07, 0.04, TRIM.light, 0, y, d / 2 + 0.01));
     mesh.add(box(0.04, 0.07, d + 0.02, TRIM.light, -w / 2 - 0.01, y, 0));
     mesh.add(box(0.04, 0.07, d + 0.02, TRIM.light, w / 2 + 0.01, y, 0));
+    // 远景高墙加窗格：几排亮窗打破灰蓝方盒感（少量亮窗，不引入新色）
+    if (h >= 4) {
+      const wtex = canvasTex(128, 128, function (g2, w2, h2) {
+        g2.fillStyle = 'rgba(16,20,26,0.85)'; g2.fillRect(0, 0, w2, h2);
+        for (let wy = 0; wy < 4; wy++) for (let wx = 0; wx < 6; wx++) {
+          const lit = Math.random() < 0.35;
+          g2.fillStyle = lit ? 'rgba(255,214,140,0.92)' : 'rgba(58,66,76,0.9)';
+          g2.fillRect(6 + wx * 20, 8 + wy * 30, 12, 18);
+        }
+      });
+      const rows = Math.max(1, Math.floor(h / 3.2));
+      [[0, -d / 2 - 0.021, 0], [0, d / 2 + 0.021, Math.PI], [-w / 2 - 0.021, 0, Math.PI / 2], [w / 2 + 0.021, 0, -Math.PI / 2]].forEach(function (f) {
+        for (let r2 = 0; r2 < rows; r2++) {
+          const wmat = new THREE.MeshBasicMaterial({ map: wtex, transparent: true, opacity: 0.9 });
+          if (wmat.map) wmat.map = wtex;
+          const panel = new THREE.Mesh(new THREE.PlaneGeometry((f[2] === 0 ? w : d) * 0.82, Math.min(2.6, h - 1.2)), wmat);
+          const yy = h * 0.42 + r2 * 3.2;
+          if (yy > h - 1.4) break;
+          panel.position.set(f[0], yy, f[1]);
+          panel.rotation.y = f[2];
+          panel.castShadow = false;
+          mesh.add(panel);
+        }
+      });
+    }
   }
+}
+
+// 倒角箱体（板条箱/货箱）：不用纯直角盒子，边缘倒角吃光 + 保留碰撞与阴影登记
+function addCrate(w, h, d, x, z, mat, y) {
+  const geo = roundedBoxGeo(w, h, d, Math.min(w, h, d) * 0.10);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, (y !== undefined ? y : h / 2), z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  const box = new THREE.Box3().setFromObject(mesh);
+  colliders.push(box);
+  worldMeshes.push(mesh);
+  return mesh;
 }
 
 const COVER = [
@@ -1487,7 +1708,7 @@ CRATE_MAT.map = CRATE_TEX;
   [30, -6, 1.4, 0], [16, 22, 1.2, 0],
   [-20, -30, 1.2, 0], [-18.6, -30, 1.2, 0], [-19.3, -30, 1.2, 1.2],
 ].forEach(function (c) {
-  addBox(c[2], c[2], c[2], c[0], c[1], CRATE_MAT, c[3] + c[2] / 2);
+  addCrate(c[2], c[2], c[2], c[0], c[1], CRATE_MAT, c[3] + c[2] / 2);
 });
 
 const BARREL_MATS = { red: std(0xa8322d, 0.5, 0.35), blue: std(0x2f5d8c, 0.5, 0.35) };
@@ -1681,7 +1902,7 @@ const RAIL_MAT = std(0xd8dde2, 0.6, 0.3);
 [[-17, 20, 1.2, 0], [-15.6, 20, 1.2, 0], [-16.3, 20, 1.2, 1.2],
  [24, -22, 1.2, 0], [25.4, -22, 1.2, 0],
  [-10, -32, 1.2, 0], [34, 34, 1.2, 0], [-36, 36, 1.4, 0], [20, 30, 1.2, 0]].forEach(function (c) {
-  addBox(c[2], c[2], c[2], c[0], c[1], CRATE_MAT, c[3] + c[2] / 2);
+  addCrate(c[2], c[2], c[2], c[0], c[1], CRATE_MAT, c[3] + c[2] / 2);
 });
 // ─────────────────────────────────────────────────────────────
 // 绿篱：三团圆角块拼成一丛，走进去就隐蔽（不挡子弹、不挡路）。
@@ -1703,6 +1924,8 @@ function addHedge(x, z, rot) {
   g.position.set(x, 0, z);
   g.rotation.y = rot;
   const mats = [];
+  const bushDark = std(0x245a21, 0.9, 0.0);
+  const bushLight = std(0x4a9440, 0.9, 0.0);
   [[0, 0.62, 0, 2.0, 1.24, 1.1], [-0.72, 0.50, 0.18, 1.1, 1.0, 0.9], [0.76, 0.54, -0.14, 1.0, 1.08, 0.95]].forEach(function (p) {
     const m = std(0xffffff, 0.92, 0.0);
     m.map = withRepeat(HEDGE_TEX, 1.5, 1.2);
@@ -1712,6 +1935,13 @@ function addHedge(x, z, rot) {
     mesh.position.set(p[0], p[1], p[2]);
     mesh.castShadow = true; mesh.receiveShadow = true;
     g.add(mesh);
+    // 灬木顶上撒一簇深浅两色球体，块状感→灌木感
+    for (let s2 = 0; s2 < 4; s2++) {
+      const sph = new THREE.Mesh(new THREE.SphereGeometry(0.20 + Math.random() * 0.14, 8, 6), s2 % 2 ? bushDark : bushLight);
+      sph.position.set(p[0] + (Math.random() - 0.5) * p[3] * 0.7, p[1] + p[4] / 2 + Math.random() * 0.16, p[2] + (Math.random() - 0.5) * p[5] * 0.7);
+      sph.castShadow = true;
+      g.add(sph);
+    }
   });
   scene.add(g);
   const sideways = Math.abs(Math.sin(rot)) > 0.5;
@@ -1719,6 +1949,26 @@ function addHedge(x, z, rot) {
 }
 [[-8, 26, 0], [9, 14, Math.PI / 2], [-16, -12, 0], [16, -19, 0], [-30, -22, Math.PI / 2], [30, 24, 0], [6, -6, Math.PI / 2], [-6, 8, 0]]
   .forEach(function (h) { addHedge(h[0], h[1], h[2]); });
+
+// 双层箱顶与二层平台箱顶放可见补给：普通跳够不到，解锁推进器后能上去拿，形成明确目标。
+// 永久存在（不过期），无人机也不代勞——必须自己跳上去拿。函数在场景全部建完后调用（见文件尾部）
+function placeHighLoot() {
+  const seen = new Set();
+  colliders.forEach(function (b) {
+    const dx = b.max.x - b.min.x, dz = b.max.z - b.min.z, top = b.max.y;
+    if (dx < 0.9 || dx > 1.5 || dz < 0.9 || dz > 1.5) return;          // 只认 1.2~1.4 的箱子
+    if (Math.abs(top - 2.4) > 0.05 && Math.abs(top - 3.0) > 0.05) return;   // 双层箱顶 2.4 / 平台箱顶 3.0
+    const key = top.toFixed(2) + '_' + b.min.x.toFixed(1) + '_' + b.min.z.toFixed(1);
+    if (seen.has(key)) return;
+    seen.add(key);
+    const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
+    const p = spawnPickup(top > 2.7 ? 'health' : 'ammo', new THREE.Vector3(cx, top + 0.3, cz));
+    p.permanent = true;
+    p.targetY = top;
+    p.landed = true;
+    p.group.position.set(cx, top, cz);
+  });
+}
 function updateHedges(dt) {
   for (let i = 0; i < hedges.length; i++) {
     const h = hedges[i];
@@ -1774,6 +2024,10 @@ const player = {
   alive: true,
   burnT: 0,                                   // 着火剩余时间
   hedgeKnownT: 0,                             // 在这之前敌人知道你在绿篱里
+  jetUnlocked: false,                         // 背包推进器：第 2 波后在补给站解锁
+  airJets: 0,                                 // 每次腾空可用推进器次数
+  jetEnergy: 100,                             // 推进器能量（体力式）：耗尽后要充满才能再用
+  jetDepleted: false,                         // 能量耗尽锁定：充满前不能点火
 };
 
 const playerRig = new THREE.Group();
@@ -2018,13 +2272,14 @@ function hmesh(geo, m, x, y, z) {
 // opt: face 露脸 / hair 发型 / headset 耳机 / helmet 头盔 / mask 面罩 / goggles 护目镜 / backpack / holster
 function buildHuman(M, opt, group) {
   group = group || new THREE.Group();
+  let heroJetNozzles = null;                     // 主角背包推进器喷口（buildPlayerModel 会转挂到 userData）
   // 给布料和战术背心挂载细腻微凹凸贴图（保留原颜色与受击闪白）
   if (M.chassis && !M.chassis.bumpMap) { M.chassis.bumpMap = TACTICAL_BUMP; M.chassis.bumpScale = 0.015; }
   if (M.pants && !M.pants.bumpMap) { M.pants.bumpMap = TACTICAL_BUMP; M.pants.bumpScale = 0.018; }
   if (M.plate && !M.plate.map && !M.plate.bumpMap) { M.plate.bumpMap = TACTICAL_BUMP; M.plate.bumpScale = 0.012; }
 
   const root = grp(group, 0, 0, 0);
-  const hips = grp(root, 0, 0.95, 0);
+  const hips = grp(root, 0, 1.03, 0);          // 腿加长加粗后骨盆上移，脚底仍落在 y=0
 
   // 骨盆：流线裤胯 + 弧形战术腰带 + 金属卡扣 + 侧腰包
   hips.add(hmesh(HUMAN_GEO.pelvis, M.pants, 0, 0, 0));
@@ -2035,8 +2290,10 @@ function buildHuman(M, opt, group) {
   });
 
   function makeLeg(side) {
-    const hip = grp(hips, 0.095 * side, -0.05, 0);
-    hip.add(hmesh(HUMAN_GEO.thigh, M.pants, 0, 0, 0));
+    const hip = grp(hips, 0.107 * side, -0.05, 0);
+    const thigh = hmesh(HUMAN_GEO.thigh, M.pants, 0, 0, 0);
+    thigh.scale.set(1.22, 1.0, 1.16);           // 腿部加粗（比例修正：告别细竹杆）
+    hip.add(thigh);
     if (opt.holster && side > 0) {
       const hol = hmesh(HUMAN_GEO.holster, M.dark, 0.092, -0.16, 0);
       hip.add(hol);
@@ -2044,10 +2301,12 @@ function buildHuman(M, opt, group) {
       strap.rotation.x = Math.PI / 2; strap.position.y = -0.17;
       hip.add(strap);
     }
-    const knee = grp(hip, 0, -0.45, 0);
+    const knee = grp(hip, 0, -0.49, 0);
     knee.add(hmesh(HUMAN_GEO.kneePad, M.dark, 0, -0.02, -0.048));     // 弧面护膝
-    knee.add(hmesh(HUMAN_GEO.shin, M.pants, 0, 0, 0));
-    const foot = grp(knee, 0, -0.39, 0);
+    const shin = hmesh(HUMAN_GEO.shin, M.pants, 0, 0, 0);
+    shin.scale.set(1.18, 1.05, 1.12);
+    knee.add(shin);
+    const foot = grp(knee, 0, -0.43, 0);
     foot.add(hmesh(HUMAN_GEO.bootCuff, M.boots, 0, 0.045, 0.01));     // 靴筒收口
     foot.add(hmesh(HUMAN_GEO.boot, M.boots, 0, 0, 0));                // 立体流线战靴
     foot.add(hmesh(HUMAN_GEO.bootSole, M.dark, 0, 0, 0));             // 凹凸橡胶鞋底
@@ -2057,7 +2316,7 @@ function buildHuman(M, opt, group) {
   const legR = makeLeg(1);
 
   // 躯干：倒三角运动轮廓 + 削肩六边形防弹背心 + 弧形肩带 + 弹匣包 + 立领
-  const torso = grp(root, 0, 0.97, 0);
+  const torso = grp(root, 0, 1.05, 0);
   torso.add(hmesh(HUMAN_GEO.torso, M.chassis, 0, 0, 0));
   torso.add(hmesh(HUMAN_GEO.collar, M.chassis, 0, 0.545, 0));
   const vf = hmesh(HUMAN_GEO.vestPlate, M.plate, 0, 0.34, -0.138);
@@ -2073,17 +2332,45 @@ function buildHuman(M, opt, group) {
   });
   torso.add(rbox(0.115, 0.032, 0.016, M.belt, -0.068, 0.41, -0.162));
   if (opt.backpack) {
-    torso.add(hmesh(HUMAN_GEO.backpack, M.dark, 0, 0.36, 0.178));
-    torso.add(rbox(0.16, 0.032, 0.024, M.belt, 0, 0.32, 0.250));
-    // 战术电台天线
-    torso.add(cyl(0.005, 0.007, 0.24, 6, M.dark, 0.085, 0.56, 0.19).rotateX(0.12));
-    if (opt.hero && M.glow) {
-      // 主角背部视觉焦点（第三人称常驻视角）：双道青色能量导流条 + 肩部战术灯
-      [-0.062, 0.062].forEach(function (x) {
-        torso.add(rbox(0.016, 0.15, 0.016, M.glow, x, 0.37, 0.246));
+    if (opt.hero) {
+      // 主角分层战术背包：主仓（倒角吃光）+ 双侧袋 + 顶部提手 + 下缘左右推进器喷口
+      // 原来的两个橙色小点保留为喷口指示灯（不点火时也常亮微光，点火时增亮）
+      const bp = new THREE.Group(); bp.position.set(0, 0.36, 0.172);
+      const bpMain = rbox(0.30, 0.36, 0.16, M.dark, 0, 0, 0); bpMain.rotation.x = 0.03; bp.add(bpMain);
+      bp.add(rbox(0.30, 0.036, 0.17, M.plate, 0, 0.14, 0));                       // 分层腰线
+      bp.add(rbox(0.10, 0.14, 0.05, M.plate, -0.19, -0.02, 0.01));                // 左侧袋
+      bp.add(rbox(0.10, 0.14, 0.05, M.plate, 0.19, -0.02, 0.01));                 // 右侧袋
+      bp.add(rbox(0.12, 0.028, 0.03, M.dark, 0, 0.20, 0.01));                     // 顶部提手
+      const nozzleMat = std(0x2a2f36, 0.55, 0.55);
+      const jetNozzles = [];
+      [-1, 1].forEach(function (sd) {
+        const nz = new THREE.Group(); nz.position.set(sd * 0.10, -0.20, 0.045);
+        nz.rotation.set(0.95, 0, -sd * 0.30);         // 向外下方喷（主要是向下）
+        nz.add(cyl(0.045, 0.034, 0.09, 10, nozzleMat, 0, 0, 0).rotateX(Math.PI / 2));
+        // 橙色喷口指示灯（常亮微光，点火时由火焰逻辑增亮）
+        const lampM = new THREE.MeshBasicMaterial({ color: 0xff8a2a });
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), lampM);
+        lamp.position.set(0, 0, 0.052); nz.add(lamp);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.34, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+        flame.rotation.x = Math.PI;                    // 锥尖朝下
+        flame.position.set(0, -0.13, 0);
+        flame.visible = false;
+        nz.add(flame);
+        bp.add(nz);
+        jetNozzles.push({ tip: nz, flame: flame, lampM: lampM, lamp: lamp, out: { x: sd * 0.4, z: 0.1 } });
       });
-      torso.add(cyl(0.016, 0.018, 0.042, 10, M.metal, -0.095, 0.54, 0.14).rotateX(Math.PI / 2));
-      torso.add(cyl(0.012, 0.012, 0.012, 10, M.glow, -0.095, 0.54, 0.116).rotateX(Math.PI / 2));
+      torso.add(bp);
+      if (M.glow) {
+        [-0.062, 0.062].forEach(function (x) {
+          torso.add(rbox(0.016, 0.15, 0.016, M.glow, x, 0.37, 0.246));
+        });
+      }
+      // 登记到骨架：推进器点火时按喷口世界姿态喷焰（经返回值转挂，避免 userData 被后续覆盖）
+      heroJetNozzles = jetNozzles;
+    } else {
+      torso.add(hmesh(HUMAN_GEO.backpack, M.dark, 0, 0.36, 0.178));
+      torso.add(rbox(0.16, 0.032, 0.024, M.belt, 0, 0.32, 0.250));
+      torso.add(cyl(0.005, 0.007, 0.24, 6, M.dark, 0.085, 0.56, 0.19).rotateX(0.12));
     }
   }
   if (opt.hero) {
@@ -2118,25 +2405,39 @@ function buildHuman(M, opt, group) {
     head.add(hmesh(HUMAN_GEO.mouth, M.lips, 0, 0.068, -0.128));
   }
   if (opt.hair) {
-    const hair = hmesh(HUMAN_GEO.hair, M.hair, 0, 0.158, 0.012);
+    // 戴盔时：发层垫在盔下（后脑/两侧从盔沿露出一圈黑发，不再露头皮），盔上刘海不发
+    const underHelm = !!opt.helmet;
+    const hair = hmesh(HUMAN_GEO.hair, M.hair, 0, underHelm ? 0.142 : 0.158, underHelm ? 0.018 : 0.012);
     hair.rotation.x = 0.36;
-    hair.scale.set(0.98, 1.02, 1.02);
+    hair.scale.set(underHelm ? 1.04 : 0.98, underHelm ? 1.02 : 1.02, underHelm ? 1.09 : 1.02);
     head.add(hair);
-    // 立体动感斜掠刘海与侧发束（主角更帅气利落的刺猬/背头层次感）
-    [
-      [-0.062, 0.242, -0.118,  0.14,  0.28, -0.42, 1.10],
-      [-0.004, 0.262, -0.128,  0.18,  0.08, -0.18, 1.28],
-      [ 0.056, 0.250, -0.124,  0.16, -0.16,  0.12, 1.15],
-      [ 0.102, 0.228, -0.098,  0.10, -0.34,  0.38, 0.92],
-      [ 0.000, 0.292, -0.045,  0.34,  0.04, -0.08, 1.35],
-    ].forEach(function (l) {
-      const lk = hmesh(HUMAN_GEO.hairLock, M.hair, l[0], l[1], l[2]);
-      lk.rotation.set(l[3], l[4], l[5]);
-      lk.scale.setScalar(l[6]);
-      head.add(lk);
-    });
+    // 后颈发际护布：盖住盔沿以下的后颈与发际线，后脑不再光秃
+    if (underHelm) {
+      const nape = rbox(0.20, 0.10, 0.05, M.hair, 0, 0.052, 0.128);
+      nape.rotation.x = 0.42;
+      head.add(nape);
+      // 两侧鬓角发层，贴盔沿下缘
+      [-1, 1].forEach(function (sd) {
+        const side = rbox(0.05, 0.10, 0.13, M.hair, sd * 0.135, 0.10, 0.03);
+        head.add(side);
+      });
+    } else {
+      // 立体动感斜掠刘海与侧发束（主角更帅气利落的刺猬/背头层次感）
+      [
+        [-0.062, 0.242, -0.118,  0.14,  0.28, -0.42, 1.10],
+        [-0.004, 0.262, -0.128,  0.18,  0.08, -0.18, 1.28],
+        [ 0.056, 0.250, -0.124,  0.16, -0.16,  0.12, 1.15],
+        [ 0.102, 0.228, -0.098,  0.10, -0.34,  0.38, 0.92],
+        [ 0.000, 0.292, -0.045,  0.34,  0.04, -0.08, 1.35],
+      ].forEach(function (l) {
+        const lk = hmesh(HUMAN_GEO.hairLock, M.hair, l[0], l[1], l[2]);
+        lk.rotation.set(l[3], l[4], l[5]);
+        lk.scale.setScalar(l[6]);
+        head.add(lk);
+      });
+    }
   }
-  if (opt.hero && M.shades) {
+  if (opt.hero && M.shades && !opt.goggles) {
     // 酷炫弧面战术 AR 墨镜 + 右镜框微弱青蓝全息 HUD 光条（完整包覆眼部不穿模）
     const sh = hmesh(HUMAN_GEO.shades, M.shades, 0, 0.162, -0.008);
     head.add(sh);
@@ -2145,10 +2446,13 @@ function buildHuman(M, opt, group) {
     }
   }
   if (opt.headset) {
-    head.add(hmesh(HUMAN_GEO.headband, M.dark, 0, 0.152, 0.008));
+    if (!opt.helmet) head.add(hmesh(HUMAN_GEO.headband, M.dark, 0, 0.152, 0.008));
     [-1, 1].forEach(function (sd) {
-      head.add(hmesh(HUMAN_GEO.cup, M.dark, 0.148 * sd, 0.142, 0.005).rotateZ(Math.PI / 2));
-      const accentCup = hmesh(HUMAN_GEO.cup, M.belt, 0.162 * sd, 0.142, 0.005);
+      // 戴盔时耳罩贴在盔体两侧下方（战术耳罩结构），不戴盔时正常头梁耳机
+      const cupY = opt.helmet ? 0.115 : 0.142;
+      const cupX = opt.helmet ? 0.166 : 0.148;
+      head.add(hmesh(HUMAN_GEO.cup, M.dark, cupX * sd, cupY, 0.005).rotateZ(Math.PI / 2));
+      const accentCup = hmesh(HUMAN_GEO.cup, M.belt, (cupX + 0.014) * sd, cupY, 0.005);
       accentCup.rotation.z = Math.PI / 2;
       accentCup.scale.set(0.55, 0.35, 0.55);
       head.add(accentCup);
@@ -2156,10 +2460,10 @@ function buildHuman(M, opt, group) {
     head.add(hmesh(HUMAN_GEO.micBoom, M.dark, 0, 0, 0));
   }
   if (opt.helmet) {
-    const hm = hmesh(HUMAN_GEO.helmet, M.helmet, 0, 0.168, 0.008);
+    const hm = hmesh(HUMAN_GEO.helmet, M.helmetM || M.helmet, 0, 0.168, 0.008);
     hm.scale.set(1.03, 0.98, 1.08);
     head.add(hm);
-    head.add(hmesh(HUMAN_GEO.helmBrim, M.helmet, 0, 0.172, 0.008));
+    head.add(hmesh(HUMAN_GEO.helmBrim, M.helmetM || M.helmet, 0, 0.172, 0.008));
     // 前额夜视仪挂座 + 侧导轨
     head.add(rbox(0.056, 0.052, 0.028, M.dark, 0, 0.232, -0.162).rotateX(-0.28));
     [-1, 1].forEach(function (sd) {
@@ -2179,7 +2483,7 @@ function buildHuman(M, opt, group) {
 
   // 手臂（流线三角肌 + 实心贴合肩甲 + 收细前臂 + 塑形手套掌）
   function makeArm(side) {
-    const shoulder = grp(torso, 0.236 * side, 0.465, 0);
+    const shoulder = grp(torso, 0.258 * side, 0.465, 0);          // 肩部略加宽
     shoulder.add(hmesh(HUMAN_GEO.joint, M.chassis, 0, 0, 0));
     shoulder.add(hmesh(HUMAN_GEO.upper, M.chassis, 0, 0, 0));
     const pad = hmesh(HUMAN_GEO.pauldron, M.plate, 0.022 * side, 0.015, 0);
@@ -2205,6 +2509,7 @@ function buildHuman(M, opt, group) {
   return {
     group: group, root: root, hips: hips, torso: torso, neck: neck, head: head,
     legL: legL, legR: legR, armL: armL, armR: armR,
+    jetNozzles: heroJetNozzles,
   };
 }
 
@@ -2217,6 +2522,8 @@ function buildHuman(M, opt, group) {
     eyeWhite: std(0xf7f7f5, 0.25, 0.0),
     pupil:    std(0x181c24, 0.20, 0.0),
     shades:   emissive(0x0b192c, 0x1e6b99, 0.55, 0.12, 0.88),    // 反光黑钛青釉 AR 战术镜片
+    eye:      emissive(0x0b192c, 0x2f86c4, 0.85, 0.16, 0.8),  // 盔镜护目镜片：深色半透明微发光
+    helmetM:  std(0x1a222e, 0.62, 0.32),    // 哑光深蓝灰战术头盔
     chassis:  std(0x24568f, 0.62, 0.12),    // 深钴蓝特战夹克（更沉稳硬朗）
     plate:    std(0x1b2330, 0.55, 0.28),    // 暗碳纤防弹背心
     pants:    std(0x36404e, 0.78, 0.05),
@@ -2230,7 +2537,7 @@ function buildHuman(M, opt, group) {
     gunA:     std(0x23282f, 0.42, 0.72),
     gunB:     std(0x4b535d, 0.28, 0.90),
   };
-  const rig = buildHuman(M, { face: true, hair: true, headset: true, backpack: true, holster: true, hero: true }, playerRig);
+  const rig = buildHuman(M, { face: true, hair: true, helmet: true, goggles: true, headset: true, backpack: true, holster: true, hero: true }, playerRig);
   const root = rig.root, hips = rig.hips, torso = rig.torso, neck = rig.neck, head = rig.head;
   const legL = rig.legL, legR = rig.legR, armL = rig.armL, armR = rig.armR;
 
@@ -2420,18 +2727,19 @@ function buildHuman(M, opt, group) {
   //   膝：为负 = 小腿向后弯；肘：为正 = 前臂向前屈（两者方向相反）
   //   向上延伸的躯干：为负 = 前倾
   //   头（朝 -Z）：为正 = 抬头
-  // 静止姿势：上臂斜向前下、前臂端平，枪口朝正前方
-  armR.shoulder.rotation.set(0.55, 0, -0.22);
-  armR.elbow.rotation.x = 1.0;
-  armL.shoulder.rotation.set(0.95, 0, 0.50);
-  armL.elbow.rotation.x = 0.95;
-  mount.rotation.x = -(0.55 + 1.0);      // 抵消手臂累计转角，枪身水平
+  // 静止姿势：双臂抬至抵肩战术持枪（越肩视角下枪身完整可见，枪口与准星同向）
+  armR.shoulder.rotation.set(1.02, 0, -0.16);
+  armR.elbow.rotation.x = 1.02;
+  armL.shoulder.rotation.set(1.18, 0, 0.44);
+  armL.elbow.rotation.x = 0.72;
+  mount.rotation.x = -(1.02 + 1.02);     // 抵消手臂累计转角，枪身水平
   torso.rotation.x = -0.05;
 
   playerRig.userData = {
     mats: M,
     root: root, hips: hips, torso: torso, neck: neck, head: head,
     legL: legL, legR: legR, armL: armL, armR: armR,
+    jetNozzles: rig.jetNozzles || [],             // 推进器喷口（背包分层件）
     gun: mount, pump: pump,
     guns: [
       { group: gun, muzzle: muzzle, flash: flash,
@@ -2519,7 +2827,11 @@ document.addEventListener('keydown', function (e) {
   if (e.code === 'KeyV') useCard(0);                        // V 第 1 格、B 第 2 格
   if (e.code === 'KeyB') useCard(1);
   if (e.code === 'KeyQ') toggleFullscreen();
-  if (e.code === 'KeyM') el.mute.classList.toggle('hidden', !SFX.toggleMute());
+  if (e.code === 'KeyM') toggleMinimap();                   // M：开关小地图（静音改到 N）
+  if (e.code === 'KeyN') el.mute.classList.toggle('hidden', !SFX.toggleMute());
+  if (e.code === 'KeyH') toggleHelp();
+  // 首次进入的分步引导：完成当前步就进下一步
+  tutorialKey(e.code);
   if (e.code === 'Space') e.preventDefault();
   if (e.code === 'Escape' && state === 'playing' && !pointerLocked) pause();
 });
@@ -2734,6 +3046,7 @@ function makeEnemyMats(variant) {
   if (b) { M.plate.map = withRepeat(HAZARD_TEX, 2, 1); M.lamp = emissive(0x3a0806, 0xff2a1a, 2.5, 0.3, 0.1); }
   if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (su) { M.orb = emissive(0x2a1a4a, 0xc08aff, 2.6, 0.3, 0.2); M.robe = std(0x4a2a6a, 0.8, 0.05); }
+  M.bladeGlow = emissive(0x3a0806, 0xff5a1a, 2.8, 0.3, 0.12);   // 近战兵蓄力刀光
   if (sh || el2) { M.shield = std(el2 ? 0xd8c86a : 0x8a939e, 0.35, 0.75); M.shieldTrim = emissive(0x3a0806, el2 ? 0xffe066 : 0xffb020, 1.6, 0.3, 0.2); }
   if (f) { M.flame = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }); }
   return M;
@@ -3209,6 +3522,44 @@ function buildEnemyModel(M, variant) {
   rig.flames = [];
   let cannonMuzzle = null;
 
+  // 敌人差异化件（远距离一眼与主角区分）：形状各异的盔顶件 + 肩甲 + 微发光护目条已在材质层
+  {
+    const head = rig.head;
+    if (gunner) {
+      // 炮手：盔顶纵列脊（莫西干装甲脊）
+      head.add(rbox(0.05, 0.10, 0.20, M.plate, 0, 0.235, 0.01));
+    } else if (variant === 'boss') {
+      // 督军：厚重双盔脊 + 两侧角状凸起
+      head.add(rbox(0.06, 0.12, 0.24, M.plate, 0, 0.24, 0.01));
+      [-1, 1].forEach(function (sd) { head.add(rbox(0.05, 0.09, 0.12, M.plate, sd * 0.15, 0.21, 0.03).rotateZ(-sd * 0.5)); });
+    } else if (variant === 'shield') {
+      // 盾兵：宽平塔盾形盔 + 面甲压沿
+      const dome = hmesh(HUMAN_GEO.helmet, M.helmet, 0, 0.185, 0.012); dome.scale.set(1.16, 0.82, 1.2); head.add(dome);
+      head.add(rbox(0.24, 0.05, 0.05, M.plate, 0, 0.10, -0.15));
+    } else if (variant === 'flamer') {
+      // 喷火兵：盔顶警报小灯 + 背部已另建油罐
+      head.add(rbox(0.05, 0.06, 0.05, M.eye, 0, 0.26, 0.06));
+    } else if (variant === 'elite') {
+      // 金色精英：金骨冠脊 + 双侧金角
+      head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.245, 0));
+      [-1, 1].forEach(function (sd) { head.add(rbox(0.045, 0.14, 0.045, M.shieldTrim, sd * 0.14, 0.22, -0.02).rotateZ(-sd * 0.55)); });
+    } else if (archer) {
+      // 弓箭手：无盔，羽饰标志（两根斜羽）
+      head.add(rbox(0.02, 0.16, 0.02, M.belt, -0.06, 0.24, 0.06).rotateZ(-0.5));
+      head.add(rbox(0.02, 0.16, 0.02, M.plate, -0.03, 0.24, 0.08).rotateZ(-0.32));
+    } else if (variant === 'hunter') {
+      // 近战兵：无盔，红色头带 + 后脑短刺
+      head.add(rbox(0.30, 0.05, 0.06, M.belt, 0, 0.20, 0.02));
+    }
+    // 肩甲：炮手/督军/盾兵/精英/重装都加块状肩甲， silhouette 立刻和主角拉开
+    if (gunner || variant === 'boss' || variant === 'shield' || variant === 'elite') {
+      [-1, 1].forEach(function (sd) {
+        const pad = rbox(0.16, 0.10, 0.18, M.plate, sd * 0.28, 0.02, 0);
+        (sd < 0 ? rig.armL : rig.armR).shoulder.add(pad);
+      });
+    }
+  }
+
   if (gunner || flyer) {
     cannonMuzzle = buildRifle(M, armR.hand);
   } else if (archer) {
@@ -3325,10 +3676,15 @@ function buildEnemyModel(M, variant) {
     cannonMuzzle = buildRifle(M, armR.hand);
     armR.hand.children[armR.hand.children.length - 1].scale.setScalar(1.5);
   } else {
-    // 砍刀：握柄 + 刀身
+    // 砍刀：握柄 + 刀身 + 蓄力预亮刀光（攻击前 0.3 秒点亮，给玩家闪避窗口）
     const blade = grp(armR.hand, 0, -0.04, 0);
     blade.add(rbox(0.035, 0.11, 0.035, M.dark, 0, -0.04, 0));
     blade.add(rbox(0.07, 0.42, 0.014, M.metal, 0, -0.32, -0.02));
+    const bladeGlow = rbox(0.085, 0.46, 0.026, M.bladeGlow, 0, -0.32, -0.02);
+    bladeGlow.visible = false;
+    blade.add(bladeGlow);
+    rig.bladeGlow = bladeGlow;
+    rig.blade = blade;
     blade.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
   }
   if (flyer) {
@@ -4041,7 +4397,16 @@ const SFX = (function () {
       noise({ delay: dur * 0.55, dur: 0.06, type: 'bandpass', freq: 1600, q: 3, gain: 0.3 });
       noise({ delay: dur * 0.85, dur: 0.05, type: 'highpass', freq: 2800, gain: 0.28 });
     }); },
-    empty: function () { play(function () { tone({ type: 'square', f0: 1800, dur: 0.03, gain: 0.06 }); }); },
+    empty: function () { play(function () { tone({ type: 'square', f0: 1800, dur: 0.03, gain: 0.06 }); noise({ dur: 0.04, type: 'highpass', freq: 4200, gain: 0.14 }); }); },
+    bolt: function () { play(function () {          // 换弹完成咡哒上膛：两段干脆的机械撞击声
+      noise({ dur: 0.03, type: 'bandpass', freq: 2600, q: 6, gain: 0.3 });
+      noise({ delay: 0.07, dur: 0.045, type: 'bandpass', freq: 1700, q: 5, gain: 0.34 });
+      tone({ type: 'triangle', f0: 2400, f1: 1200, dur: 0.05, gain: 0.08, delay: 0.07 });
+    }); },
+    jet: function () { play(function () {           // 推进器点火：低频排气轰鸣
+      noise({ dur: 0.35, type: 'lowpass', freq: 900, freqEnd: 320, gain: 0.3, attack: 0.02 });
+      tone({ type: 'sawtooth', f0: 140, f1: 90, dur: 0.3, gain: 0.1 });
+    }); },
     armorHit: function () { play(function () {
       tone({ type: 'triangle', f0: 950, f1: 520, dur: 0.09, gain: 0.16 });
       noise({ dur: 0.06, type: 'highpass', freq: 3200, gain: 0.12 });
@@ -4264,6 +4629,9 @@ function tryReload() {
   weapon.reloading = true;
   weapon.reloadStart = now;
   weapon.reloadEnd = now + W.reloadTime;
+  weapon.reloadDoneFx = false;                  // 完成时准星环闪绿 + 咡哒上膛声
+  el.reloadRing.classList.add('show');
+  el.reloadRing.classList.remove('done');
   SFX.reload(W.reloadTime);
   updateHUD();
 }
@@ -4274,6 +4642,8 @@ function finishReload() {
   slot.mag += take;
   slot.reserve -= take;
   weapon.reloading = false;
+  SFX.bolt();                                   // 换弹完成：清脆的咡哒上膛声
+  el.reloadRing.classList.remove('show');
   updateHUD();
 }
 
@@ -4292,9 +4662,9 @@ function shoot() {
   const slot = arsenal[curW], W = wstats(slot);
   if (weapon.reloading || now < weapon.switchEnd || dodge.active) return;
   if (slot.mag <= 0 && cards.active.ammo <= 0) {
-    SFX.empty();
-    weapon.nextShot = now + 0.25;
-    tryReload();
+    SFX.empty();                                  // 干脆的机械空击声，长按每 0.2 秒一声
+    weapon.nextShot = now + 0.2;                  // 不再自动换弹：打空了必须手动按 R
+    updateHUD();                                  // 弹药数字红闪与提示即时生效
     return;
   }
 
@@ -4355,7 +4725,10 @@ function shoot() {
         tally.set(ud.enemy, t);
         spawnImpact(h.point, null, ud.enemy.type === 'gunner' ? 0xffb347 : 0xff7a4a, 3);
       } else {
-        spawnImpact(h.point, h.face ? h.face.normal : null, ud.barrel ? 0xff9a30 : 0xcfd6df, ud.barrel ? 6 : (W.pellets > 1 ? 2 : 4));
+        // 打不同材质反馈不同：地面扬尘、墙面火花、铁桶火星
+        const ny = h.face ? Math.abs(h.face.normal.y) : 0;
+        if (ny > 0.5) spawnImpact(h.point, h.face ? h.face.normal : null, ud.barrel ? 0xff9a30 : 0x9a8f7a, 6);
+        else spawnImpact(h.point, h.face ? h.face.normal : null, ud.barrel ? 0xffe08a : 0xffdf8a, 5);
         if (ud.barrel) { hitBarrel(ud.barrel, W.damage); showHitmarker('hit'); }
       }
     }
@@ -4571,6 +4944,30 @@ function addTracer(from, to) {
 const particles = [];
 const IMPACT_GEO = new THREE.SphereGeometry(0.06, 6, 4);   // 共用，不 dispose
 const BURST_GEO = new THREE.BoxGeometry(0.13, 0.13, 0.13);
+
+// 推进器喷口火焰与粒子：背包下缘左右两个喷口向外下方喷，短促橙色羽流 + 火花点
+const JET_FLAME_MAT = new THREE.MeshBasicMaterial({ color: 0xffa24a, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+const JET_CORE_MAT = new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
+const JET_FLAME_GEO = new THREE.ConeGeometry(0.075, 0.34, 8, 1, true);
+function spawnJetFlames(dt) {
+  const R = playerRig.userData;
+  const noz = R.jetNozzles || [];
+  for (let i = 0; i < noz.length; i++) {
+    const n = noz[i];
+    // 羽流锥：贴着喷口，朝下略外翻，随喷口世界姿态走
+    n.flame.visible = true;
+    n.flame.material = jetBurstT > 0.08 ? JET_CORE_MAT : JET_FLAME_MAT;
+    n.flame.scale.set(0.85, 0.95 + Math.random() * 0.45, 0.85);
+    // 火花粒子：从喷口往下喷
+    if (Math.random() < dt * 60) {
+      const wp = n.tip.getWorldPosition(new THREE.Vector3());
+      const m = new THREE.Mesh(IMPACT_GEO, new THREE.MeshBasicMaterial({ color: 0xff9a3a, transparent: true }));
+      m.position.copy(wp);
+      scene.add(m);
+      particles.push({ mesh: m, vel: new THREE.Vector3((Math.random() - 0.5) * 1.6 + n.out.x, -4.5 - Math.random() * 2.5, (Math.random() - 0.5) * 1.6 + n.out.z), life: 0.35, maxLife: 0.35 });
+    }
+  }
+}
 
 function spawnImpact(point, normal, color, count) {
   const geo = IMPACT_GEO;
@@ -5072,8 +5469,8 @@ function updatePickups(dt) {
       }
       // 工具罐的灯一闪一闪
       if (p.kind === 'can') PK.canLampMat.emissiveIntensity = Math.sin(now * 6) > 0 ? 3.5 : 0.6;
-      // 商店、暂停、下落期间、被无人机叼走时不倒计时；工具罐和枪械箱整波都在，不会半路消失
-      if (state === 'playing' && !p.carried && p.landed && p.kind !== 'can' && p.kind !== 'gun') p.t += dt;
+      // 商店、暂停、下落期间、被无人机叼走时不倒计时；工具罐、枪械箱和高处永久补给不过期
+      if (state === 'playing' && !p.carried && p.landed && !p.permanent && p.kind !== 'can' && p.kind !== 'gun') p.t += dt;
       p.body.position.y = 0.5 + Math.sin(p.t * 2.6 + p.phase) * 0.1;
       p.body.rotation.y += dt * 1.6;
       p.ring.material.opacity = 0.35 + Math.sin(p.t * 4) * 0.2;
@@ -5241,7 +5638,7 @@ function updateProjectiles(dt) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 拾取无人机：商店里买，跟着玩家飞，自动去捡附近"现在用得上"的掉落送回来。
+// 伴随无人机：商店里买，跟着玩家飞；材料包由玩家自己拾取，无人机只负责伴随与（加装后）攻击。
 // 飞行不受碰撞影响，前方有掩体就抬高从上面过
 // ─────────────────────────────────────────────────────────────
 const pet = {
@@ -5463,37 +5860,11 @@ function petStatus(text) {
   el.petStatus.textContent = '无人机 · ' + text;
   el.petStatus.classList.add('show');
 }
-function grabPickup() {
-  const p = pet.target; if (!p) return;
-  p.carried = true; pet.carrying = p; pet.target = null;
-  pet.light.material = PET_LIGHT_AMBER;
-  SFX.pickup(true);
-}
-function deliverPickup() {
-  const p = pet.carrying; if (!p) return;
-  pet.carrying = null;
-  pet.light.material = PET_LIGHT_CYAN;
-  const msg = usePickup(p);
-  if (msg !== null) {
-    notice('无人机送来 · ' + msg, PK_NOTICE[p.kind] || '');
-    updateHUD();
-    const i = pickups.indexOf(p); if (i >= 0) removePickup(i);
-  } else {
-    // 送回来时玩家已经满了，放回脚边
-    p.carried = false;
-    const fx = Math.max(-ARENA + 2, Math.min(ARENA - 2, player.pos.x + 0.9));
-    const fz = Math.max(-ARENA + 2, Math.min(ARENA - 2, player.pos.z));
-    const fy = groundHeightAt(fx, fz);
-    p.targetY = fy; p.landed = true; p.vy = 0;
-    p.group.position.set(fx, fy, fz);
-  }
-}
 const _petGoal = new THREE.Vector3(), _petWant = new THREE.Vector3();
 function updatePet(dt) {
   if (!pet.owned || !pet.group) return;
   const pc = CFG.pet;
   const speed = pc.baseSpeed + pc.speedPerLevel * pet.speedLvl;
-  const radius = pc.baseRadius + pc.radiusPerLevel * pet.radiusLvl;
 
   // 默认待在玩家身后左侧
   // 待命点：右后方 2.6 米、高 2.55 米——在越肩镜头画面右上角之外，不挡准星
@@ -5504,31 +5875,8 @@ function updatePet(dt) {
   );
   let goalY = _petGoal.y;
 
-  if (pet.carrying) {
-    petStatus('送回中');
-    _petGoal.copy(player.pos); goalY = player.pos.y + 1.6;
-    if (Math.hypot(pet.pos.x - player.pos.x, pet.pos.z - player.pos.z) < 1.3) deliverPickup();
-  } else {
-    // 半秒挑一次目标：离玩家最近的、现在用得上的掉落
-    if (!pet.target || pickups.indexOf(pet.target) < 0 || pet.target.carried || !canUsePickup(pet.target.kind) || now > pet.retargetT) {
-      pet.retargetT = now + 0.5;
-      pet.target = null;
-      let bd = radius * radius;
-      pickups.forEach(function (p) {
-        if (p.carried || !p.landed || !canUsePickup(p.kind)) return;
-        const d = p.group.position.distanceToSquared(player.pos);
-        if (d < bd) { bd = d; pet.target = p; }
-      });
-    }
-    if (pet.target) {
-      petStatus('拾取中');
-      const tp = pet.target.group.position;
-      _petGoal.set(tp.x, tp.y, tp.z); goalY = Math.max(0.8, tp.y + 0.8);
-      if (Math.hypot(pet.pos.x - tp.x, pet.pos.z - tp.z) < 0.55 && Math.abs(pet.pos.y - tp.y) < 0.9) grabPickup();
-    } else {
-      petStatus('待命');
-    }
-  }
+  // 材料包全部由玩家自己拾取，无人机只伴随（武装模块开启且交战时显示交战中）
+  petStatus(pet.gunLvl > 0 && waveIndex >= pc.combatFromWave ? '伴随中' : '待命');
 
   // 避障：前方要进哪个盒子就抬到盒顶以上
   const probeX = pet.pos.x + pet.vel.x * 0.3, probeZ = pet.pos.z + pet.vel.z * 0.3;
@@ -5569,7 +5917,7 @@ function updatePet(dt) {
         projectiles[projectiles.length - 1].drone = true;   // 标记：这颗要检查敌人
         addTracer(from, to);
         SFX.petShot(Math.max(0.15, 1 - pet.pos.distanceTo(player.pos) / 30));
-        if (!pet.carrying && !pet.target) petStatus('交战中');
+        petStatus('交战中');
       }
     }
   }
@@ -5586,7 +5934,6 @@ function updatePet(dt) {
   pet.group.rotation.z += (Math.sin(now * 2.1) * 0.03 - pet.group.rotation.z) * Math.min(1, dt * 6);
   pet.spin += dt * (28 + sp * 6);
   pet.rotors.forEach(function (r) { r.rotation.y = pet.spin; });
-  if (pet.carrying) pet.carrying.group.position.copy(pet.pos).setY(pet.pos.y - 0.45);
 }
 // ─────────────────────────────────────────────────────────────
 // 关卡阶段与道具：敌人护甲（第 5 波）、夜战（第 10 波）、沼泽（第 14 波）来了就不退。
@@ -5959,8 +6306,22 @@ function checkModes() {
 // HUD
 // ─────────────────────────────────────────────────────────────
 const el = {
+  hpbar: document.getElementById('hpbar'),
+  jetbar: document.getElementById('jetbar'),
+  jetfill: document.getElementById('jetfill'),
   hpfill: document.getElementById('hpfill'),
+  hpghost: document.getElementById('hpghost'),
+  hpflash: document.getElementById('hpflash'),
   hpnum: document.getElementById('hpnum'),
+  ammo: document.getElementById('ammo'),
+  reloadRing: document.getElementById('reloadRing'),
+  rrFg: document.getElementById('rrFg'),
+  reloadBar: document.getElementById('reloadBar'),
+  reloadBarFill: document.getElementById('reloadBarFill'),
+  emptyHint: document.getElementById('emptyHint'),
+  minimap: document.getElementById('minimap'),
+  tutHint: document.getElementById('tutHint'),
+  helpPanel: document.getElementById('helpPanel'),
   ammo: document.getElementById('ammo'),
   reloading: document.getElementById('reloading'),
   wname: document.getElementById('wname'),
@@ -5981,7 +6342,6 @@ const el = {
   slots: [],
   countdown: document.getElementById('countdown'),
   stealth: document.getElementById('stealth'),
-  hintReload: document.getElementById('hintReload'),
   notice: document.getElementById('notice'),
   dmgnums: document.getElementById('dmgnums'),
   dmgdir: document.getElementById('dmgdir'),
@@ -6018,20 +6378,59 @@ const el = {
   shopGo: document.getElementById('shopGo'),
 };
 
+// 血条受击反馈状态：白闪 + 掉血段延迟 0.3s 消失
+let hpLastFrac = 1, hpGhostFrac = 1, hpGhostHoldT = 0, hpFlashT = 0;
+
+// 战斗 HUD 逐帧反馈：低血脉动、血条白闪与掉血段、换弹环/条、空弹红字（随 stepGame 每帧走，单步调试也能看到）
+function updateCombatHud(realDt) {
+  const dmgOp = parseFloat(el.damage.style.opacity || '0');
+  const lowHp = state === 'playing' && player.health < 30 ? 0.13 + Math.sin(now * 5) * 0.04 : 0;
+  el.damage.style.opacity = Math.max(lowHp, dmgOp - realDt * 1.6);
+  // 血条：白闪 + 掉血段延迟消失
+  if (hpFlashT > 0) { hpFlashT -= realDt; el.hpflash.style.opacity = Math.max(0, hpFlashT / 0.16) * 0.85; }
+  else el.hpflash.style.opacity = 0;
+  if (hpGhostHoldT > 0) hpGhostHoldT -= realDt;
+  else if (hpGhostFrac > hpLastFrac) hpGhostFrac = Math.max(hpLastFrac, hpGhostFrac - realDt * 2.2);
+  el.hpghost.style.width = (Math.max(hpGhostFrac, hpLastFrac) * 100).toFixed(2) + '%';
+  // 换弹进度：准星环 + 右下弹药条同步
+  if (weapon.reloading) {
+    const pr = Math.max(0, Math.min(1, (now - weapon.reloadStart) / (weapon.reloadEnd - weapon.reloadStart)));
+    el.reloadRing.classList.add('show');
+    el.reloadRing.classList.toggle('done', pr >= 1);
+    el.rrFg.style.strokeDashoffset = (194.78 * (1 - pr)).toFixed(2);
+    el.reloadBar.classList.add('show');
+    el.reloadBarFill.style.transform = 'scaleX(' + pr.toFixed(4) + ')';
+  } else {
+    el.reloadRing.classList.remove('show', 'done');
+    el.reloadBar.classList.remove('show');
+  }
+  // 空弹匣红字提示：打空后持续显示，开始换弹才消失
+  const s0 = arsenal[curW];
+  el.emptyHint.classList.toggle('show', state === 'playing' && !weapon.reloading && s0.mag <= 0);
+  // 推进器能量条逐帧刷新（回能平滑走，耗尽锁定变琥珀色脉冲）
+  el.jetbar.classList.toggle('hidden', !player.jetUnlocked);
+  el.jetbar.classList.toggle('depleted', player.jetDepleted);
+  el.jetfill.style.transform = 'scaleX(' + Math.max(0, Math.min(1, player.jetEnergy / 100)).toFixed(3) + ')';
+}
+
 function updateHUD() {
   const hp = Math.max(0, Math.round(player.health));
-  el.hpfill.style.transform = 'scaleX(' + (hp / P.maxHealth) + ')';
+  const frac = Math.max(0, Math.min(1, player.health / P.maxHealth));
+  if (frac < hpLastFrac) { hpGhostHoldT = 0.3; hpFlashT = 0.16; }   // 刚掉血：先闪白、掉的那段停 0.3 秒再缩
+  if (frac > hpGhostFrac) hpGhostFrac = frac;                        // 回血/重开立即追上
+  hpLastFrac = frac;
+  el.hpfill.style.transform = 'scaleX(' + frac.toFixed(4) + ')';
+  el.hpfill.classList.toggle('mid', frac < 0.5 && frac >= 0.3);
+  el.hpfill.classList.toggle('low', frac < 0.3);
+  el.hpbar.classList.toggle('lowhp', frac < 0.3 && state === 'playing');
   el.hpnum.textContent = hp;
-  el.hpnum.style.color = hp < 30 ? 'var(--danger)' : 'var(--hud)';
+  el.hpnum.style.color = frac < 0.3 ? '#ffb3a6' : '#fff';
+  // 推进器能量条逐帧刷新在 updateCombatHud 里（解锁/锁定状态切换也随帧走）
   const slot = arsenal[curW];
   el.ammo.innerHTML = slot.mag + '<span class="res"> / ' + slot.reserve + '</span>';
-  el.ammo.style.color = slot.mag === 0 ? 'var(--danger)' : 'var(--hud)';
+  el.ammo.classList.toggle('low', slot.mag <= 5 && state === 'playing');
   el.wname.textContent = slot.def.name;
   el.slots.forEach(function (sp, i) { sp.classList.toggle('on', i === curSlot); });
-  const W = wstats(slot);
-  const low = slot.mag <= Math.max(3, Math.round(W.magSize * 0.25));
-  el.hintReload.classList.toggle('urgent', low && !weapon.reloading);
-  el.hintReload.style.visibility = weapon.reloading ? 'hidden' : '';
   el.score.textContent = score;
   const ma = maxArmor();
   el.arbar.style.width = Math.round(ma / 150 * 100) + '%';
@@ -6043,12 +6442,16 @@ function updateHUD() {
 }
 
 // kind: hit 普通命中 / head 爆头 / kill 击杀，颜色和大小逐级加强
-let hitmarkerTime = 0, hitmarkerScale = 1;
+let hitmarkerTime = 0, hitmarkerScale = 1, crosshairFxT = 0;
 function showHitmarker(kind) {
   hitmarkerTime = kind === 'kill' ? 0.3 : 0.18;
   hitmarkerScale = kind === 'kill' ? 1.6 : (kind === 'head' ? 1.25 : 1);
   const col = kind === 'kill' ? '#ff3b3b' : (kind === 'head' ? '#ffd24d' : '#ffffff');
   el.hitmarker.querySelectorAll('div').forEach(function (d) { d.style.background = col; });
+  // 准星变色：命中敌人亮起，击杀变红（几帧后回落）
+  crosshairFxT = kind === 'kill' ? 0.3 : 0.14;
+  el.crosshair.classList.toggle('killfx', kind === 'kill');
+  el.crosshair.classList.toggle('hitfx', kind !== 'kill');
 }
 
 let noticeTime = 0;
@@ -6074,6 +6477,169 @@ function banner(text, color) {
   el.banner.textContent = text;
   el.banner.style.color = color || 'var(--hud)';
   bannerTime = 1.9;
+}
+
+// ─────────────────────────────────────────────────────────────
+// 小地图 / 接触阴影 / 操作面板 / 分步引导 / 推进器解锁
+// ─────────────────────────────────────────────────────────────
+let minimapOn = true;
+const minimapCtx = el.minimap.getContext('2d');
+function toggleMinimap() {
+  minimapOn = !minimapOn;
+  el.minimap.style.display = minimapOn ? '' : 'none';
+  if (state === 'playing') notice(minimapOn ? '小地图已开启' : '小地图已关闭');
+}
+
+const SPAWN_POINT = { x: 0, z: 31 };          // 补给点（每局出生处，小地图上绿十字标出）
+function drawMinimap() {
+  const ctx = minimapCtx, S = 320, C = S / 2, R = 148;   // 画布 320（CSS 160），半径 148px ≈ 28m
+  const range = 28, k = R / range;
+  ctx.clearRect(0, 0, S, S);
+  // 背景与场地边界
+  ctx.fillStyle = 'rgba(6,10,16,0.72)';
+  ctx.fillRect(0, 0, S, S);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  function toScreen(wx, wz) {
+    const rx = wx - player.pos.x, rz = wz - player.pos.z;
+    return { x: C + (cy * rx - sy * rz) * k, y: C + (sy * rx + cy * rz) * k };
+  }
+  // 场地四壁（随视角旋转的多边形，超出地图裁剪）
+  ctx.save();
+  ctx.beginPath(); ctx.arc(C, C, R + 2, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 3;
+  const ARENA_HALF = ARENA;
+  const corners = [[-ARENA_HALF, -ARENA_HALF], [ARENA_HALF, -ARENA_HALF], [ARENA_HALF, ARENA_HALF], [-ARENA_HALF, ARENA_HALF]];
+  ctx.beginPath();
+  corners.forEach(function (c, i) { const p = toScreen(c[0], c[1]); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+  ctx.closePath(); ctx.stroke();
+  // 补给点：绿色小十字
+  const sp = toScreen(SPAWN_POINT.x, SPAWN_POINT.z);
+  ctx.strokeStyle = '#7bdc6a'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(sp.x - 7, sp.y); ctx.lineTo(sp.x + 7, sp.y);
+  ctx.moveTo(sp.x, sp.y - 7); ctx.lineTo(sp.x, sp.y + 7);
+  ctx.stroke();
+  // 敌人：红点（大小随远近，背面也可见）；精英/Boss 用大号菱形
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const p = toScreen(e.pos.x, e.pos.z);
+    const dx = p.x - C, dy = p.y - C;
+    const dist = Math.hypot(dx, dy);
+    const isBig = e.type === 'boss' || e.type === 'elite' || e.type === 'dino';
+    if (dist > R - 6) {
+      // 超出半径：地图边缘方向小箭头
+      const a = Math.atan2(dy, dx);
+      const ex = C + Math.cos(a) * (R - 8), ey2 = C + Math.sin(a) * (R - 8);
+      ctx.save();
+      ctx.translate(ex, ey2); ctx.rotate(a);
+      ctx.fillStyle = isBig ? 'rgba(255,80,80,0.95)' : 'rgba(255,120,110,0.8)';
+      ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(-4, 4.5); ctx.lineTo(-4, -4.5); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    const prox = 1 - Math.min(1, dist / R);                    // 1 = 很近
+    const size = isBig ? 8 + prox * 2 : 3 + prox * 3.5;
+    ctx.fillStyle = isBig ? '#ff4a4a' : 'rgba(255,72,72,' + (0.55 + prox * 0.45).toFixed(2) + ')';
+    if (isBig) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.PI / 4);
+      ctx.fillRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+      if (prox > 0.75) { ctx.strokeStyle = 'rgba(255,90,90,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, size + 3, 0, Math.PI * 2); ctx.stroke(); }
+    } else {
+      ctx.beginPath(); ctx.arc(p.x, p.y, size / 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+  // 玩家：中心白色箭头（地图随视角旋转，箭头永远指向上方）
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.65)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(C, C - 11); ctx.lineTo(C + 8, C + 8); ctx.lineTo(C, C + 4); ctx.lineTo(C - 8, C + 8);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 外圈边框
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(C, C, R + 2, 0, Math.PI * 2); ctx.stroke();
+}
+
+// 角色脚下接触阴影：一块跟随的径向渐变黑影，人物不再飘在地面上
+const contactShadow = (function () {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(0,0,0,0.55)');
+  grad.addColorStop(0.55, 'rgba(0,0,0,0.28)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 2;
+  scene.add(m);
+  return m;
+})();
+function updateContactShadow() {
+  const gy = groundHeightAt(player.pos.x, player.pos.z);
+  contactShadow.position.set(player.pos.x, gy + 0.03, player.pos.z);
+  const air = Math.max(0, player.pos.y - gy);
+  const sc = 1 + air * 0.22;
+  contactShadow.scale.set(sc, sc, 1);
+  contactShadow.material.opacity = Math.max(0.15, 0.85 - air * 0.28);
+}
+
+// 操作面板（H）：打开时暂停，关闭恢复
+let helpOpen = false;
+function toggleHelp() {
+  if (state !== 'playing' && !helpOpen) return;
+  helpOpen = !helpOpen;
+  el.helpPanel.classList.toggle('hidden', !helpOpen);
+  if (helpOpen) { mouseDown = false; aiming = false; }
+}
+
+// 首次进入分步引导：移动 → 瞄准 → 射击 → 换弹 → 跳跃，完成即进下一步，全部完成本地记住不再出现
+const TUT_KEY = 'arena_tutorial_done_v1';   // 本地记住引导已完成，下次不再重复
+let tutStep = -1;
+const TUT_STEPS = [
+  { text: '【1/5】<b>W A S D</b> 移动', done: function () { return keys['KeyW'] || keys['KeyA'] || keys['KeyS'] || keys['KeyD']; } },
+  { text: '【2/5】按住<b>右键</b>举枪瞄准', done: function () { return aiming; } },
+  { text: '【3/5】<b>左键</b>射击', done: function () { return shotsFired > 0; } },
+  { text: '【4/5】按 <b>R</b> 换弹（弹匣不满时有效）', done: function () { return tutReloadSeen; } },
+  { text: '【5/5】按<b>空格</b>跳跃', done: function () { return !player.onGround; } },
+];
+let tutReloadSeen = false;
+function tutorialStart() {
+  if (localStorage.getItem(TUT_KEY)) { tutStep = -1; el.tutHint.classList.remove('show'); return; }
+  tutStep = 0;
+  el.tutHint.innerHTML = TUT_STEPS[0].text;
+  el.tutHint.classList.add('show');
+}
+function tutorialTick() {
+  if (tutStep < 0 || tutStep >= TUT_STEPS.length) return;
+  if (TUT_STEPS[tutStep].done()) {
+    tutStep++;
+    if (tutStep >= TUT_STEPS.length) {
+      try { localStorage.setItem(TUT_KEY, '1'); } catch (e2) {}
+      el.tutHint.classList.remove('show');
+      tutStep = -1;
+      notice('引导完成，祝好运！', '#7bdc6a');
+    } else {
+      el.tutHint.innerHTML = TUT_STEPS[tutStep].text;
+    }
+  }
+}
+function tutorialKey(code) {
+  if (code === 'KeyR' && tutStep === 3) tutReloadSeen = true;
+}
+
+// 背包推进器解锁：第 2 波结束后进补给站时免费解锁
+function unlockJetpack() {
+  if (player.jetUnlocked) return;
+  player.jetUnlocked = true;
+  banner('已解锁背包推进器', '#ffd24d');
+  notice('已解锁背包推进器：空中再按空格二段跳 · 能量耗尽要充满才能再用', '#ffd24d');
+  SFX.chime();
+  updateHUD();
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -6258,7 +6824,7 @@ const SHOP_ENV = [
     buy: function () { upg.grip = 1; } },
 ];
 const SHOP_DRONE = [
-  { name: '拾取无人机', desc: '自动把附近用得上的掉落捡回来', once: true,
+  { name: '伴随无人机', desc: '跟着你飞的伴随无人机 · 材料包请自己走过去捡', once: true,
     show: function () { return waveIndex >= CFG.pet.fromWave; },
     can: function () { return !pet.owned; }, cost: function () { return CFG.pet.price; },
     buy: function () { pet.owned = true; buildDrone(); } },
@@ -6266,14 +6832,10 @@ const SHOP_DRONE = [
     show: function () { return pet.owned; },
     level: function () { return pet.speedLvl; }, cost: function () { return price(80, pet.speedLvl); },
     buy: function () { pet.speedLvl++; refreshDroneLook(); } },
-  { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波激活）', max: 2,
-    show: function () { return pet.owned; },
+  { name: '武装模块', desc: '无人机自动攻击 14 米内敌人（第 ' + CFG.pet.combatFromWave + ' 波起可加装）', max: 2,
+    show: function () { return pet.owned && waveIndex >= CFG.pet.combatFromWave; },
     level: function () { return pet.gunLvl; }, cost: function () { return price(CFG.pet.gunPrice, pet.gunLvl); },
     buy: function () { pet.gunLvl++; refreshDroneLook(); } },
-  { name: '拾取半径', desc: '拾取半径 +' + CFG.pet.radiusPerLevel + ' 米', max: 2,
-    show: function () { return pet.owned; },
-    level: function () { return pet.radiusLvl; }, cost: function () { return price(80, pet.radiusLvl); },
-    buy: function () { pet.radiusLvl++; refreshDroneLook(); } },
 ];
 const SHOP_GEAR = SHOP_SURVIVAL.concat(SHOP_REFILL, SHOP_ENV, SHOP_DRONE);
 
@@ -6454,8 +7016,11 @@ function openShop() {
   mouseDown = false; aiming = false;
   el.countdown.classList.remove('show');
   weapon.reloading = false;
+  el.reloadRing.classList.remove('show', 'done');
+  el.reloadBar.classList.remove('show');
+  unlockJetpack();                                              // 第 2 波结束后在这里解锁背包推进器
   if (document.pointerLockElement) document.exitPointerLock();
-  el.shopSub.textContent = '第 ' + waveIndex + ' 波已清除 · 清波奖励 +' + lastWaveBonus + ' ◆';
+  el.shopSub.textContent = '第 ' + waveIndex + ' 波已清除 · 清波奖励 +' + lastWaveBonus + ' ◆ · 按 Enter 或点按钮开始下一波';
   el.shopGo.textContent = '开始第 ' + (waveIndex + 1) + ' 波 →';
   renderShop();
   el.shop.classList.remove('hidden');
@@ -6490,6 +7055,9 @@ let currentDist = CFG.camera.distance;
 let bobPhase = 0;
 let prevYaw = 0, turnLean = 0, hipYaw = 0;
 let hedgeHinted = false;
+let spaceHeld = false;                       // 空格按键沿：推进器二段跳要重新按一下
+let jetBurstT = 0;                           // 推进器喷口火焰剩余时间
+let jetHintUsed = false;                     // 解锁后首次用出二段跳（用于收起提示）
 
 function updatePlayer(dt) {
   const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -6503,6 +7071,7 @@ function updatePlayer(dt) {
 
   const sprinting = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !aiming && wish.lengthSq() > 0;
   let maxSpeed = aiming ? P.adsSpeed : (sprinting ? P.sprintSpeed : P.walkSpeed);
+  if (weapon.reloading) maxSpeed *= 0.7;                             // 换弹期间移速降低 30%
   // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%
   if (modes.swamp && !upg.boots && fx.boots <= 0 && inSwamp(player.pos.x, player.pos.z)) maxSpeed *= 1 - CFG.modes.swampSlow;
   if (fx.stim > 0) maxSpeed *= 1.2;
@@ -6530,9 +7099,28 @@ function updatePlayer(dt) {
     player.vel.z *= f;
   }
 
-  if (keys['Space'] && player.onGround) {
-    player.vel.y = P.jumpSpeed;
-    player.onGround = false;
+  if (keys['Space']) {
+    if (player.onGround) {
+      player.vel.y = P.jumpSpeed;
+      player.onGround = false;
+      player.airJets = 1;                       // 落地重置二段跳次数
+    } else if (keys['Space'] && !spaceHeld && player.jetUnlocked && player.airJets > 0 && player.vel.y < P.jetSpeed
+               && player.jetEnergy >= P.jetCost && !player.jetDepleted) {
+      // 背包推进器二段跳：空中再按一次空格触发（要重新按一下，按住不连发）；耗一格能量，耗尽要充满才能再用
+      player.airJets--;
+      player.jetEnergy = Math.max(0, player.jetEnergy - P.jetCost);
+      if (player.jetEnergy <= 0) player.jetDepleted = true;   // 能量见底：锁定到充满
+      player.vel.y = P.jetSpeed;
+      jetBurstT = 0.5;
+      SFX.jet();
+      jetHintUsed = true;
+    }
+  }
+  spaceHeld = !!keys['Space'];
+  // 推进器回能：只有落地（地面/箱子/平台顶都算）才回，空中不回复；耗尽锁定状态下回满才解锁
+  if (player.jetUnlocked && player.jetEnergy < 100 && player.onGround) {
+    player.jetEnergy = Math.min(100, player.jetEnergy + P.jetRegenGround * dt);
+    if (player.jetDepleted && player.jetEnergy >= 100) player.jetDepleted = false;
   }
   player.vel.y -= P.gravity * dt;
 
@@ -6702,13 +7290,33 @@ function animatePlayer(dt) {
       leg.foot.rotation.x = -(hipX * 0.45 + kneeX * 0.40) * moving - kneeX * 0.5 * (1 - moving);
     });
   } else {
-    // 空中收腿：大腿前抬、小腿后收
-    R.legL.hip.rotation.x += (0.55 - R.legL.hip.rotation.x) * k;
-    R.legR.hip.rotation.x += (0.15 - R.legR.hip.rotation.x) * k;
-    R.legL.hip.rotation.z += (-0.04 - R.legL.hip.rotation.z) * k;
-    R.legR.hip.rotation.z += (0.04 - R.legR.hip.rotation.z) * k;
-    R.legL.knee.rotation.x += (-1.10 - R.legL.knee.rotation.x) * k;
-    R.legR.knee.rotation.x += (-0.55 - R.legR.knee.rotation.x) * k;
+    // 空中：上升段收腿蓄力，下落段伸腿准备落地
+    const rising = player.vel.y > 1.2;
+    const airK = Math.min(1, dt * 9);
+    const hipL = rising ? 0.55 : 0.18, hipR = rising ? 0.15 : -0.08;
+    const kneeL = rising ? -1.10 : -0.28, kneeR = rising ? -0.55 : -0.14;
+    R.legL.hip.rotation.x += (hipL - R.legL.hip.rotation.x) * airK;
+    R.legR.hip.rotation.x += (hipR - R.legR.hip.rotation.x) * airK;
+    R.legL.hip.rotation.z += (-0.04 - R.legL.hip.rotation.z) * airK;
+    R.legR.hip.rotation.z += (0.04 - R.legR.hip.rotation.z) * airK;
+    R.legL.knee.rotation.x += (kneeL - R.legL.knee.rotation.x) * airK;
+    R.legR.knee.rotation.x += (kneeR - R.legR.knee.rotation.x) * airK;
+    if (jetBurstT > 0) {
+      // 推进器二段跳：身体略前倾、双腿向后伸蹬，被推力带着走
+      R.torso.rotation.x += (-0.22 - R.torso.rotation.x) * Math.min(1, dt * 10);
+      R.legL.hip.rotation.x += (-0.55 - R.legL.hip.rotation.x) * Math.min(1, dt * 10);
+      R.legR.hip.rotation.x += (-0.45 - R.legR.hip.rotation.x) * Math.min(1, dt * 10);
+      R.legL.knee.rotation.x += (-0.25 - R.legL.knee.rotation.x) * Math.min(1, dt * 10);
+      R.legR.knee.rotation.x += (-0.30 - R.legR.knee.rotation.x) * Math.min(1, dt * 10);
+    }
+  }
+
+  // 换弹进度曲线（先算好，手臂姿势与弹匣动画都要用）：0→1→0 的正弦包络
+  swapAnim = Math.max(0, swapAnim - dt * 3.2);
+  let reloadK = 0;
+  if (weapon.reloading) {
+    const pr = (now - weapon.reloadStart) / (weapon.reloadEnd - weapon.reloadStart);
+    reloadK = Math.sin(Math.max(0, Math.min(1, pr)) * Math.PI);
   }
 
   // 按当前武器类型分姿势持枪：
@@ -6717,36 +7325,32 @@ function animatePlayer(dt) {
   //   - 其余步枪/霰弹/冲锋/射手/磁轨：标准双手抵肩战术持枪，并修复枪身基座 Z 偏移让右手真正握住握把
   const isGat = curW === 4, isRkt = curW === 5;
   const gunPitch = pitch * 0.9;
-  const rShXBase = isGat ? 0.18 : isRkt ? 0.96 : 0.56;
-  const rShZBase = isGat ? -0.05 : isRkt ? -0.06 : -0.16;
-  const rElXBase = isGat ? 0.72 : isRkt ? 1.05 : 0.96;
-  const rShoulderX = rShXBase + gunPitch + recoilAmt * (isGat ? 0.08 : 0.15) + aim * (isGat ? 0.14 : 0.30) - sprint * (isGat ? 0.18 : 0.42);
+  // 静止也保持抵肩持枪（越肩视角下枪身完整可见）：基础角即战术持枪位，精瞄再收紧
+  const rShXBase = isGat ? 0.55 : isRkt ? 1.10 : 1.02;
+  const rShZBase = isGat ? -0.10 : isRkt ? -0.10 : -0.26;      // 右臂略外张：枪身落在右肩轮廓外，越肩视角完整可见
+  const rElXBase = isGat ? 0.72 : isRkt ? 1.02 : 1.02;
+  const rShoulderX = rShXBase + gunPitch + recoilAmt * (isGat ? 0.08 : 0.15) + aim * (isGat ? 0.16 : 0.22) - sprint * (isGat ? 0.18 : 0.34);
   R.armR.shoulder.rotation.x += (rShoulderX - R.armR.shoulder.rotation.x) * k;
   R.armR.shoulder.rotation.z += ((rShZBase - aim * 0.05) - R.armR.shoulder.rotation.z) * k;
   R.armR.elbow.rotation.x += ((rElXBase + aim * 0.12 - recoilAmt * 0.10 - sprint * 0.22) - R.armR.elbow.rotation.x) * k;
 
-  // 左臂：加特林前伸紧抓顶部电锯提把、火箭筒前伸托住前握把、常规枪支舒展前伸稳托护木
-  const lShXBase = isGat ? 0.86 : isRkt ? 1.24 : 1.04;
-  const lShZBase = isGat ? 0.34 : isRkt ? 0.36 : 0.40;
-  const lElXBase = isGat ? 0.36 : isRkt ? 0.42 : 0.52;
-  const lShoulderX = (lShXBase + gunPitch) * (1 - sprint) + sprint * (0.25 - sw * 0.6 * (wF < 0 ? -1 : 1))
-    + aim * (isGat ? 0.12 : 0.25) * (1 - sprint) + (aim ? 0 : sw * 0.08 * run * (1 - sprint));
-  const lShoulderZ = (aim ? lShZBase - 0.04 : lShZBase) + sprint * 0.18;
-  const lElbowX = (aim ? lElXBase + 0.08 : lElXBase) + sprint * 0.40;
+  // 左臂：加特林前伸紧抓顶部电锯提把、火箭筒前伸托住前握把、常规枪支舒展前伸稳托护木；
+  // 换弹中左手下探去取弹匣再装回（与换弹进度同步）
+  const lShXBase = isGat ? 0.86 : isRkt ? 1.24 : 1.16;
+  const lShZBase = isGat ? 0.34 : isRkt ? 0.36 : 0.34;
+  const lElXBase = isGat ? 0.36 : isRkt ? 0.42 : 0.66;
+  const lShoulderX = ((lShXBase + gunPitch) * (1 - sprint) + sprint * (0.25 - sw * 0.6 * (wF < 0 ? -1 : 1))
+    + aim * (isGat ? 0.12 : 0.22) * (1 - sprint) + (aim ? 0 : sw * 0.08 * run * (1 - sprint))) - reloadK * 0.62;
+  const lShoulderZ = ((aim ? lShZBase - 0.04 : lShZBase) + sprint * 0.18) + reloadK * 0.18;
+  const lElbowX = ((aim ? lElXBase + 0.08 : lElXBase) + sprint * 0.40) + reloadK * 0.45;
   R.armL.shoulder.rotation.x += (lShoulderX - R.armL.shoulder.rotation.x) * k;
   R.armL.shoulder.rotation.z += (lShoulderZ - R.armL.shoulder.rotation.z) * k;
   R.armL.elbow.rotation.x += (lElbowX - R.armL.elbow.rotation.x) * k;
 
   // 枪身挂点偏移：保留正确握把基准偏移（修复旧版每帧被清零导致手悬空的 bug），并叠加后坐、换枪、换弹动画
-  swapAnim = Math.max(0, swapAnim - dt * 3.2);
-  let reloadK = 0;
-  if (weapon.reloading) {
-    const pr = (now - weapon.reloadStart) / (weapon.reloadEnd - weapon.reloadStart);
-    reloadK = Math.sin(Math.max(0, Math.min(1, pr)) * Math.PI);
-  }
-  const mountX = isGat ? 0.01 : isRkt ? 0.05 : 0.0;
-  const mountY = isGat ? -0.02 : isRkt ? 0.13 : -0.05;
-  const mountZ = isGat ? -0.15 : isRkt ? -0.06 : -0.14;
+  const mountX = isGat ? 0.01 : isRkt ? 0.06 : 0.045;
+  const mountY = isGat ? -0.02 : isRkt ? 0.13 : -0.04;
+  const mountZ = isGat ? -0.15 : isRkt ? -0.06 : -0.16;
   R.gun.position.x += (mountX - R.gun.position.x) * k;
   R.gun.position.y += (mountY - R.gun.position.y) * k;
   R.gun.position.z += ((mountZ + recoilAmt * 0.05) - R.gun.position.z) * Math.min(1, dt * 20);
@@ -6754,6 +7358,14 @@ function animatePlayer(dt) {
   // 枪身俯仰 = 瞄准角 - 手臂累计转角，保证枪口始终对着准星方向；再叠加后坐上跳、换枪下压、换弹下垂、疾跑下垂
   R.gun.rotation.x = gunPitch - R.armR.shoulder.rotation.x - R.armR.elbow.rotation.x
     + recoilAmt * 0.08 - swapAnim * 0.9 - reloadK * 0.35 - sprint * (isGat ? 0.25 : 0.55);
+
+  // 换弹弹匣动画：弹匣顺着换弹进度先退出（下移）再插回，与左手取送动作同步
+  const gunU = R.guns[curW];
+  const magMesh = gunU && gunU.att && gunU.att.baseMag;
+  if (magMesh) magMesh.position.y = magMesh.userData.baseY !== undefined ? magMesh.userData.baseY : magMesh.position.y;
+  if (magMesh && magMesh.userData.baseY === undefined) magMesh.userData.baseY = magMesh.position.y;
+  if (magMesh && reloadK > 0) magMesh.position.y = magMesh.userData.baseY - reloadK * 0.17;
+  else if (magMesh) magMesh.position.y = magMesh.userData.baseY;
 
   // 霰弹枪护木：开枪后先往后拉再推回
   pumpAnim = Math.max(0, pumpAnim - dt * 1.8);
@@ -7359,12 +7971,17 @@ function updateBoss(e, dist, sameLevel, dt) {
   }
   if (e.gunCd <= 0 && dist < 26 && e.losOK) { e.burstLeft = B.gunBurst; e.nextBurst = now; e.gunCd = B.gunCooldown; }
   if (e.summonCd <= 0 && enemies.length < CFG.wave.maxAlive + 3) {
-    e.summonCd = B.summonCooldown;
-    for (let i = 0; i < B.summonCount; i++) {
-      const m = spawnEnemy(Math.random() < 0.3 ? 'gunner' : 'hunter');
-      placeSummonedMinion(m, e, 2.5);
-    }
-    notice('督军在召集小兵', '#ff8a3d');
+    const minions = enemies.filter(function (o) { return o.summoned; }).length;
+    const room = CFG.summoner.maxMinions - minions;
+    if (room > 0) {                               // 督军与召唤兵共享同一召唤上限，有多少余量召多少
+      e.summonCd = B.summonCooldown;
+      for (let i = 0; i < Math.min(B.summonCount, room); i++) {
+        const m = spawnEnemy(Math.random() < 0.3 ? 'gunner' : 'hunter');
+        placeSummonedMinion(m, e, 2.5);
+        m.summoned = true;
+      }
+      notice('督军在召集小兵', '#ff8a3d');
+    } else e.summonCd = 3;
   }
 }
 function steerBoss(e, distF, toFocus, sideDir, wp) {
@@ -7671,14 +8288,32 @@ function updateEnemies(dt) {
     } else if (e.type === 'boomer') {
       updateBoomer(e, dist, sameLevel, dt);
       if (e.dead) continue;                      // 自爆兵把自己炸没了
+    } else if (e.type === 'shield' && e.meleeWindup > 0) {
+      // 盾兵撞击蓄力中：到时才真的拍过来
+      e.meleeWindup -= dt;
+      if (e.meleeWindup <= 0) {
+        if (dist < CFG.shield.bashRange + 0.6 && sameLevel) damagePlayer(CFG.shield.shieldBash + waveIndex, e.pos, 'melee');
+        e.attackAnim = 1;
+      }
     } else if (e.type === 'shield' && dist < CFG.shield.bashRange && sameLevel && now >= e.nextAttack) {
       e.nextAttack = now + CFG.shield.bashCooldown;
-      damagePlayer(CFG.shield.shieldBash + waveIndex, e.pos, 'melee');
-      e.attackAnim = 1;
+      e.meleeWindup = 0.3;                       // 举盾蓄力 0.3 秒，给玩家反应时间
+      e.attackAnim = 0.4;
+    } else if (e.meleeWindup > 0) {
+      // 近战兵挥刀蓄力中：刀光预亮，倒计时结束后才出刀
+      e.meleeWindup -= dt;
+      if (e.rig.bladeGlow) e.rig.bladeGlow.visible = e.meleeWindup > 0.02;
+      if (e.meleeWindup <= 0) {
+        if (e.rig.bladeGlow) e.rig.bladeGlow.visible = false;
+        if (dist < E.attackRange + 0.7 && sameLevel) {
+          damagePlayer(E.attackDamage + waveIndex, e.pos, 'melee');
+          e.attackAnim = 1;
+        }
+      }
     } else if (dist < E.attackRange && sameLevel && now >= e.nextAttack) {
       e.nextAttack = now + E.attackCooldown;
-      damagePlayer(E.attackDamage + waveIndex, e.pos, 'melee');
-      e.attackAnim = 1;
+      e.meleeWindup = 0.3;                       // 先举刀停 0.3 秒 + 刀光预亮，不再无预警直接砍
+      if (e.rig.bladeGlow) e.rig.bladeGlow.visible = true;
     }
 
     e.group.position.copy(e.pos);
@@ -8154,10 +8789,7 @@ function updateEffects(dt) {
     muzzleLight.intensity = Math.max(0, muzzleLight.intensity - dt * 60);
   }
   if (explosionLight.intensity > 0) explosionLight.intensity = Math.max(0, explosionLight.intensity - dt * 160);
-  // 红晕淡出；低血量时保持一层脉动的红晕
-  const dmgOp = parseFloat(el.damage.style.opacity || '0');
-  const lowHp = state === 'playing' && player.health < 30 ? 0.28 + Math.sin(now * 5) * 0.1 : 0;
-  el.damage.style.opacity = Math.max(lowHp, dmgOp - realDt * 1.6);
+  // 红晕淡出等战斗 HUD 反馈已并入 updateCombatHud（随 stepGame 每帧走）
   // 命中标记
   if (hitmarkerTime > 0) {
     hitmarkerTime -= realDt;
@@ -8165,11 +8797,18 @@ function updateEffects(dt) {
     el.hitmarker.style.transform = 'translate(-50%,-50%) rotate(45deg) scale(' + hitmarkerScale.toFixed(2) + ')';
     hitmarkerScale += (1 - hitmarkerScale) * Math.min(1, realDt * 10);
   }
+  // 准星命中变色回落
+  if (crosshairFxT > 0) {
+    crosshairFxT -= realDt;
+    if (crosshairFxT <= 0) el.crosshair.classList.remove('hitfx', 'killfx');
+  }
   // 拾取提示 / 受击方向
   if (noticeTime > 0) { noticeTime -= realDt; el.notice.style.opacity = Math.min(1, noticeTime / 0.4); }
   else el.notice.style.opacity = 0;
   if (dmgDirTime > 0) { dmgDirTime -= realDt; el.dmgdir.style.opacity = Math.max(0, dmgDirTime); }
   else el.dmgdir.style.opacity = 0;
+  updateContactShadow();
+  if (minimapOn) drawMinimap();
   // 波次横幅
   if (bannerTime > 0) {
     bannerTime -= dt;
@@ -8208,7 +8847,7 @@ function initShowcase() {
 function stepGame(dt) {
   if (state === 'playing') {
     if (weapon.reloading && now >= weapon.reloadEnd) finishReload();
-    el.reloading.textContent = weapon.reloading ? '换弹中…' : '';
+    el.reloading.textContent = weapon.reloading && now < weapon.reloadEnd - 0.05 ? '换弹中…' : '';
 
     // 加特林：按着开火 1 秒预热，松开就停转
     if (arsenal[curW].def.gatling && mouseDown && !weapon.reloading && !dodge.active) weapon.spin = Math.min(1, weapon.spin + dt / 1.0);
@@ -8216,7 +8855,13 @@ function stepGame(dt) {
     if (mouseDown && arsenal[curW].def.auto && now >= weapon.nextShot) shoot();
     if (now - weapon.lastShot > 0.15) weapon.bloom = Math.max(0, weapon.bloom - dt * 0.08);
 
+    // 推进器喷口火焰（背包下缘左右两个喷口向外下方喷）
+    if (jetBurstT > 0) {
+      jetBurstT -= dt;
+      spawnJetFlames(dt);
+    }
     updatePlayer(dt);
+    if (tutStep >= 0) tutorialTick();               // 分步引导随游戏步进（暂停/商店时不推进）
     NAV.timer -= dt;
     if (NAV.timer <= 0) {
       NAV.timer = 0.25;
@@ -8275,6 +8920,7 @@ function stepGame(dt) {
   camera.updateMatrixWorld();
   updateEffects(dt);
   followFocus(player.pos);
+  updateCombatHud(realDt);
 }
 
 // 太阳和天空跟着焦点走：阴影相机只覆盖焦点附近 ±30 米，天空球要罩住相机
@@ -8304,7 +8950,15 @@ function animate() {
     return;
   }
 
+  if (state === 'playing' && helpOpen) {
+    // 操作面板打开时暂停逻辑，只渲染画面
+    updateContactShadow();
+    renderer.render(scene, camera);
+    return;
+  }
+
   stepGame(dt);
+  if (tutStep >= 0 && state === 'playing') tutorialTick();
 
   const t0 = performance.now();
   renderer.render(scene, camera);
@@ -8347,6 +9001,7 @@ function reset() {
   projectiles.forEach(function (p) { scene.remove(p.mesh); });
   projectiles.length = 0;
   while (pickups.length) removePickup(0);
+  placeHighLoot();                                   // 重开一局重新摆好高处补给
   chestPending = false;
   casings.forEach(function (c) { scene.remove(c.mesh); });
   casings.length = 0;
@@ -8379,6 +9034,9 @@ function reset() {
   player.health = P.maxHealth;
   player.alive = true;
   player.lastHitTime = -99;
+  player.jetUnlocked = false; player.airJets = 0; jetBurstT = 0; jetHintUsed = false;   // 推进器每局重新解锁
+  player.jetEnergy = 100; player.jetDepleted = false;
+  hpLastFrac = 1; hpGhostFrac = 1; hpGhostHoldT = 0; hpFlashT = 0; tutReloadSeen = false;
   yaw = 0; pitch = -0.1; prevYaw = 0; turnLean = 0; hipYaw = 0;
   camCurrent.set(0, 3, 36);
 
@@ -8411,6 +9069,7 @@ function start() {
   wheelLockUntil = performance.now() + 800;
   el.overlay.classList.add('hidden');
   lockPointer();
+  tutorialStart();
 }
 
 // 打死恐龙：通关界面，可以继续进无尽模式
@@ -8521,8 +9180,12 @@ if (changelogModal) {
   });
 }
 document.addEventListener('keydown', function (e) {
+  if (e.code === 'Escape' && helpOpen) { toggleHelp(); return; }
   if (e.code === 'Escape' && changelogModal && !changelogModal.classList.contains('hidden')) {
     closeChangelog();
+  }
+  if (state === 'playing' && e.code === 'Enter' && waveBreak <= 0 && !helpOpen) {
+    notice('补给站在波次结束后开启', '#ffd24d');
   }
 });
 
@@ -8544,6 +9207,8 @@ window.addEventListener('resize', function () {
 window.__arena = {
   CFG: CFG,
   NAV: NAV, flowWaypoint: flowWaypoint, rebuildFlow: rebuildFlow, buildNav: buildNav,
+  keys: keys, toggleMinimap: toggleMinimap, unlockJetpack: unlockJetpack, toggleHelp: toggleHelp,
+  get helpOpen() { return helpOpen; },
   get navDist() { return _navDist; },
   player: player,
   weapon: weapon,
@@ -8604,6 +9269,7 @@ window.__arena = {
 };
 
 // 菜单里也让画面动起来
+placeHighLoot();                    // 场地建完后再摆高处补给（双层箱顶/平台箱顶）
 playerRig.position.copy(player.pos);
 renderSlots();
 renderItems();
