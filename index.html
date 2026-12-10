@@ -255,10 +255,33 @@
   #cardsPanel .panel { width: min(860px, calc(100vw - 32px)); padding: 26px 28px; background: rgba(18,24,33,.94); border: 1px solid rgba(201,166,255,.35); }
   #cardOpts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 16px; }
   #cardOpts button { padding: 18px 14px; font: inherit; text-align: left; color: var(--hud); background: rgba(255,255,255,.05);
-    border: 1px solid rgba(255,255,255,.18); cursor: pointer; }
+    border: 1px solid rgba(255,255,255,.18); cursor: pointer; position: relative; overflow: hidden; }
   #cardOpts button:hover { border-color: #c9a6ff; background: rgba(201,166,255,.12); }
   #cardOpts button b { display: block; font-size: 20px; color: #c9a6ff; margin-bottom: 8px; }
   #cardOpts button span { font-size: 13px; opacity: .8; line-height: 1.5; }
+  /* 金色传说卡：流光金边 + 金底金字 + 周期扫光 */
+  #cardOpts button.rare {
+    border: 1.5px solid #ffd24d;
+    background: linear-gradient(160deg, rgba(80,58,10,.42), rgba(40,28,6,.55));
+    box-shadow: 0 0 16px rgba(255,210,77,.35), inset 0 0 22px rgba(255,180,40,.14);
+    animation: legendaryGlow 2.2s ease-in-out infinite;
+  }
+  #cardOpts button.rare:hover { background: linear-gradient(160deg, rgba(110,80,16,.55), rgba(60,42,10,.65)); }
+  #cardOpts button.rare b { color: #ffd24d; text-shadow: 0 0 12px rgba(255,190,60,.65); }
+  #cardOpts button.rare span { color: rgba(255,236,190,.92); opacity: 1; }
+  #cardOpts button.rare::before {
+    content: '★ 传说'; position: absolute; top: 8px; right: 10px;
+    font-size: 11px; font-weight: 700; letter-spacing: .2em; color: #ffd24d;
+    text-shadow: 0 0 8px rgba(255,200,60,.7);
+  }
+  #cardOpts button.rare::after {
+    content: ''; position: absolute; top: -60%; left: -30%; width: 36%; height: 220%;
+    background: linear-gradient(105deg, transparent, rgba(255,240,190,.30), transparent);
+    transform: rotate(12deg);
+    animation: legendarySweep 2.8s linear infinite;
+  }
+  @keyframes legendaryGlow { 0%,100% { box-shadow: 0 0 12px rgba(255,210,77,.30), inset 0 0 18px rgba(255,180,40,.12); } 50% { box-shadow: 0 0 22px rgba(255,210,77,.55), inset 0 0 30px rgba(255,180,40,.2); } }
+  @keyframes legendarySweep { 0% { left: -40%; } 60%,100% { left: 130%; } }
   #cardSlots { display: flex; gap: 10px; margin-top: 12px; font-size: 13px; }
   .cardslot { padding: 6px 10px; border: 1px solid rgba(255,255,255,.2); cursor: pointer; opacity: .7; }
   .cardslot.sel { border-color: #ffd24d; color: #ffd24d; opacity: 1; }
@@ -532,7 +555,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-20';
+const APP_BUILD = '2026-12-10-22';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -551,6 +574,14 @@ const APP_BUILD = '2026-12-10-20';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.19', date: '2026-12-10', title: '传说卡凤凰余烬 · 战场生存等级（主题成长）',
+    items: [
+      '<b>金色传说视觉</b>：稀有卡三选一升级为流光金边＋金底金字＋周期扫光＋「★ 传说」角标。',
+      '<b>传说被动卡「凤凰余烬 ★★」</b>：致命伤害不死——化为火焰余烬 2.5 秒（无敌＋移速翻倍＋触碰的敌人受灼烧），结束后以 40% 生命浴火重生，每局限一次。传说掉率（权重 0.35，低于稀有）。',
+      '<b>新增「战场生存等级」成长系统</b>：每波存活与击杀积累生存经验，升档解锁生存本能（特殊行为技能，非数值堆砌）——Lv1 猎手直觉（小地图显示敌人搜索圈）、Lv2 肾上腺素（低于 35 血闪避冷却减半）、Lv3 战场急救（击杀后 1 秒内受伤 -25%）、Lv4 不屈意志（致命一击改剩 15 血＋震慑周围敌人，每波一次）、Lv5 影遁（低血脱战 2 秒自动隐身 3 秒，每波一次）、Lv6 收割者（击杀刷新闪避冷却＋散布立即收紧）。每局重置。',
+    ],
+  },
   {
     ver: 'v2.18', date: '2026-12-10', title: '宠物转向与瞄准姿态 · 吸血反馈可视化',
     items: [
@@ -936,6 +967,7 @@ const CFG = {
     napalm:  { name: '燃烧弹雨', desc: '呼叫 6 发燃烧弹轰击附近敌人最密集处，每发爆炸 40 伤害并留下 3.5 秒燃烧区。冷却 35 秒', dur: 0, cd: 35 },
     load:    { name: '战术快装 ★', desc: '稀有被动 · 拿着就生效：所有枪支换弹时间 -20%（与战术装填/快速装填叠乘）', rare: true },
     aegis:   { name: '光幕护体 ★', desc: '稀有主动 · 激活光幕：3 秒内免疫一切伤害。冷却 45 秒', dur: 3, cd: 45, rare: true },
+    phoenix: { name: '凤凰余烬 ★★', desc: '传说被动 · 致命伤害不死：化为火焰余烬 2.5 秒（无敌＋移动速度翻倍＋触碰的敌人受灼烧），结束后以 40% 生命浴火重生。每局限一次', dur: 0, cd: 0, rare: true },
   },
 };
 
@@ -2128,6 +2160,28 @@ function updateHedges(dt) {
 // ─────────────────────────────────────────────────────────────
 const P = CFG.player;
 
+// 战场生存等级：每波存活积累经验，升档解锁「生存本能」——特殊行为技能，改变玩法而非堆数值
+// Lv1 猎手直觉(20 exp)：小地图显示敌人搜索圈（黄色虚线）
+// Lv2 肾上腺素(45 exp)：低于 35 血时闪避冷却减半
+// Lv3 战场急救(80 exp)：击杀后 1 秒内受伤害减 25%
+// Lv4 不屈意志(125 exp)：致命一击改剩 15 血＋震慑周围敌人（每波一次）
+// Lv5 影遁(180 exp)：低血脱战 2 秒自动进入 3 秒隐身（敌人丢失目标）
+// Lv6 收割者(250 exp)：击杀刷新闪避冷却＋散布立即收紧（连环猎杀节奏）
+const SURV_LEVELS = [0, 20, 45, 80, 125, 180, 250];
+const surv = { level: 0, exp: 0, gritUsedThisWave: false, shadowUsedThisWave: false, shadowT: 0 };
+function survExpFor(level) { return SURV_LEVELS[Math.min(level + 1, SURV_LEVELS.length - 1)]; }
+function addSurvExp(n) {
+  if (surv.level >= SURV_LEVELS.length - 1) return;
+  surv.exp += n;
+  while (surv.level < SURV_LEVELS.length - 1 && surv.exp >= survExpFor(surv.level)) {
+    surv.level++;
+    const names = ['', '猎手直觉', '肾上腺素', '战场急救', '不屈意志', '影遁', '收割者'];
+    banner('生存等级提升 · Lv' + surv.level + ' ' + names[surv.level], '#7bdc6a');
+    notice('解锁生存本能：' + { 1: '小地图显示敌人搜索圈', 2: '低血时闪避冷却减半', 3: '击杀后1秒内受伤减轻25%', 4: '致命一击改为剩15血（每波一次）', 5: '低血脱战2秒自动隐身3秒', 6: '击杀刷新闪避冷却＋散布立即收紧' }[surv.level], '#7bdc6a');
+    SFX.chime();
+  }
+}
+
 const player = {
   pos: new THREE.Vector3(0, 0, 31),
   vel: new THREE.Vector3(),
@@ -3118,7 +3172,7 @@ function tryDodge() {
   dodge.side = Math.abs(s) > Math.abs(f);
   dodge.sign = (dodge.side ? s : f) < 0 ? -1 : 1;
   dodge.dir.copy(dir);
-  dodge.active = true; dodge.t = 0; dodge.cd = CFG.dodge.cooldown;
+  dodge.active = true; dodge.t = 0; dodge.cd = CFG.dodge.cooldown * (surv.level >= 2 && player.health < P.maxHealth * 0.35 ? 0.5 : 1);
   SFX.dodge();
 }
 
@@ -4969,7 +5023,13 @@ function damageEnemy(enemy, dmg, headshot) {
   if (enemy.health > 0) return false;
 
   enemy.dead = true;
+  weapon.lastKillT = now;
+  if (surv.level >= 6) {                                 // 收割者：击杀刷新闪避冷却＋散布收紧
+    dodge.cd = 0;
+    weapon.bloom = 0;
+  }
   kills++;
+  addSurvExp(headshot ? 2 : 1);
   streak.n = Math.min(10, streak.n + 1); streak.t = now; updateStreakHud();
   const T = CFG[enemy.type] || {};
   const base = T.score || E.score;
@@ -6954,6 +7014,16 @@ function drawMinimap() {
   ctx.moveTo(sp.x - 7, sp.y); ctx.lineTo(sp.x + 7, sp.y);
   ctx.moveTo(sp.x, sp.y - 7); ctx.lineTo(sp.x, sp.y + 7);
   ctx.stroke();
+  // Lv1 猎手直觉：敌人搜索圈（最后目击点 + 搜索半径，黄色虚线）
+  if (surv.level >= 1 && alert.t >= 0 && alert.t < 8) {
+    const sc = toScreen(alert.pos.x, alert.pos.z);
+    const sr = 4.5 * k;                                  // searchRadius 4.5m
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255,210,77,0.65)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(sc.x, sc.y, Math.max(6, Math.min(sr, R)), 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
   // 敌人：红点（大小随远近，背面也可见）；精英/Boss 用大号菱形
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
@@ -7132,6 +7202,8 @@ function updateWaves(dt) {
       coins += bonus;
       lastWaveBonus = bonus;
       waveBreak = CFG.wave.breakTime;        // 留够时间捡掉落物、开宝箱，再进商店
+      surv.gritUsedThisWave = false; surv.shadowUsedThisWave = false;   // 不屈意志/影遁每波重置
+      addSurvExp(8 + Math.floor(waveIndex / 2));
       spawnChest();
       banner('WAVE ' + waveIndex + ' 清除  +' + bonus + ' ◆' + (chestPending ? '  ·  宝箱空投' : ''), '#7bdc6a');
       updateHUD();
@@ -7525,6 +7597,16 @@ function updatePlayer(dt) {
   const sprinting = sprintHeld && player.jetEnergy > 0 && !player.jetDepleted;   // 体力耗尽（锁定）就不能跑
   const scoped = aiming && curW === 3;              // LR-7 狙击镜：屏息慢移
   let maxSpeed = aiming ? (scoped ? P.scopeAdsSpeed : P.adsSpeed) : (sprinting ? P.sprintSpeed : P.walkSpeed);
+  if (cards.phoenixT > 0) maxSpeed *= 2;                             // 凤凰余烬：移速翻倍
+  if (cards.phoenixT > 0) {
+    for (let i = 0; i < enemies.length; i++) {                       // 触碰的敌人受灼烧
+      const en = enemies[i];
+      if (!en.dead && Math.hypot(en.pos.x - player.pos.x, en.pos.z - player.pos.z) < 1.6) {
+        en.health -= 20 * dt; en.hitFlash = 0.08;
+        if (en.health <= 0) damageEnemy(en, 1, false);
+      }
+    }
+  }
   if (weapon.reloading) maxSpeed *= 0.7;                             // 换弹期间移速降低 30%
   // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%
   if (modes.swamp && !upg.boots && fx.boots <= 0 && inSwamp(player.pos.x, player.pos.z)) maxSpeed *= 1 - CFG.modes.swampSlow;
@@ -7536,6 +7618,7 @@ function updatePlayer(dt) {
   }
 
   dodge.cd = Math.max(0, dodge.cd - dt);
+  const adrenal = surv.level >= 2 && player.health < P.maxHealth * 0.35;
   if (dodge.active) {
     // 翻滚期间速度由翻滚决定，前快后慢
     dodge.t += dt;
@@ -7623,6 +7706,15 @@ function updatePlayer(dt) {
     player.inHedgeObj = inH;
   }
   player.inHedge = !!inH;
+  // Lv5 影遁：低血脱战 2 秒 → 自动隐身 3 秒（每波一次，敌人立刻丢失目标）
+  surv.shadowT = Math.max(0, surv.shadowT - dt);
+  if (surv.level >= 5 && !surv.shadowUsedThisWave && !inH && player.health < P.maxHealth * 0.35 &&
+      player.alive && now - player.lastHitTime > 2 && player.revealUntil < now && surv.shadowT <= 0) {
+    surv.shadowUsedThisWave = true;
+    surv.shadowT = 3;
+    notice('影遁：低血隐身 3 秒，敌人丢失目标', '#7bdc6a');
+    SFX.rustle();
+  }
   // 回血：草丛蹲守立即回 6/秒；脱离战斗 3 秒后缓慢回 4/秒（被攻击重新计时，纳米修复每级 +40%）
   if (player.health < P.maxHealth) {
     if (inH) {
@@ -7933,6 +8025,7 @@ function hedgeWitnessed() {
 }
 function isPlayerHidden() {
   if (cards.active.cloak > 0) return true;          // 隐身卡
+  if (surv.shadowT > 0) return true;                // Lv5 影遁：低血脱战自动隐身
   return !!player.inHedge && now >= player.revealUntil && player.stealthArmed && player.stealthLeft > 0;
 }
 // 玩家最近 1.2 秒走过的位置（每 0.1 秒记一个），隐蔽成功时用来把敌人的记忆退回到进草丛之前
@@ -8516,7 +8609,7 @@ function onBossKilled(e) {
 // ─────────────────────────────────────────────────────────────
 // 卡片：Boss 死后三选一，两格。主动卡按 V（第 1 格）/ B（第 2 格），被动卡拿着就生效
 // ─────────────────────────────────────────────────────────────
-const cards = { slots: [null, null], cd: [0, 0], active: { cloak: 0, slow: 0, ammo: 0 }, replace: 1 };
+const cards = { slots: [null, null], cd: [0, 0], active: { cloak: 0, slow: 0, ammo: 0 }, replace: 1, phoenixUsed: false, phoenixT: 0 };
 let cardChoiceAt = -1;
 function cardHas(id) { return cards.slots.indexOf(id) >= 0; }
 function cardSlotFor(id) { return cards.slots.indexOf(id); }
@@ -8674,7 +8767,7 @@ function openCardChoice() {
   state = 'cards'; mouseDown = false; aiming = false;
   if (document.pointerLockElement) document.exitPointerLock();
   // 加权抽三张：替身权重高（后期保命），已经拿着的不再出
-  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3, load: 0.55, aegis: 0.75 };
+  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3, load: 0.55, aegis: 0.75, phoenix: 0.35 };
   const pool = Object.keys(CFG.cards).filter(function (id) { return !cardHas(id); });
   const opts = [];
   while (opts.length < 3 && pool.length) {
@@ -8690,7 +8783,7 @@ function openCardChoice() {
     const c = CFG.cards[id];
     const b = document.createElement('button');
     b.innerHTML = '<b>' + c.name + '</b><span>' + c.desc + '</span>';
-    if (c.rare) { b.style.borderColor = '#ffd24d'; b.style.background = 'rgba(255,210,77,.08)'; }
+    if (c.rare) b.classList.add('rare');
     b.addEventListener('click', function () { takeCard(id); });
     el.cardOpts.appendChild(b);
   });
@@ -8706,6 +8799,7 @@ function takeCard(id) {
   }
   cards.slots[slot] = id;
   cards.cd[slot] = 0;
+  if (id === 'phoenix') cards.phoenixUsed = false;
   SFX.chime();
   renderCards();
   updateHUD();
@@ -9290,12 +9384,14 @@ function animateEnemy(e, dt) {
 
 function damagePlayer(amount, srcPos, kind) {
   if (!player.alive) return;
+  if (cards.phoenixT > 0) return;                  // 凤凰余烬：化身火焰期间无敌
   if (cards.active.aegis > 0) {                    // 光幕护体：免疫一切伤害
     aegisFlashT = 0.2;
     if (kind !== 'fire') SFX.playerArmorHit();
     return;
   }
   const fire = kind === 'fire';
+  if (surv.level >= 3 && now - weapon.lastKillT < 1) amount *= 0.75;   // 战场急救：刚击杀的余勇减伤
   if (fire && fx.suit > 0) return;                 // 隔热服：火焰伤害免疫
   player.lastHitFrom = srcPos ? srcPos.clone() : null;
   amount *= 1 - 0.06 * upg.armorReduce;            // 复合装甲减伤
@@ -9319,8 +9415,29 @@ function damagePlayer(amount, srcPos, kind) {
   else if (kind === 'blast') SFX.blastHurt();
   else if (kind === 'arrow') SFX.arrowHurt();
   else SFX.hurt();
+  if (cards.phoenixT > 0) { updateHUD(); return; }
   updateHUD();
   if (player.health <= 0) {
+    if (cardHas('phoenix') && !cards.phoenixUsed) {                      // 凤凰余烬：浴火重生（每局一次）
+      cards.phoenixUsed = true;
+      cards.phoenixT = 2.5;
+      notice('凤凰余烬：浴火重生！', '#ffd24d');
+      banner('浴火重生', '#ffd24d');
+      SFX.chime();
+      addTrauma(0.4);
+      updateHUD();
+      return;
+    }
+    if (surv.level >= 4 && !surv.gritUsedThisWave) {                     // 不屈意志：每波一次免死
+      surv.gritUsedThisWave = true;
+      player.health = 15;
+      notice('不屈意志触发 · 剩 15 血！', '#7bdc6a');
+      SFX.chime();
+      enemies.forEach(function (en) { if (!en.dead && Math.hypot(en.pos.x - player.pos.x, en.pos.z - player.pos.z) < 7) en.stunT = Math.max(en.stunT || 0, 1.2); });
+      addTrauma(0.3);
+      updateHUD();
+      return;
+    }
     const ws = cardSlotFor('wind');
     if (ws >= 0) {
       // 替身卡：这一次不死，剩 30 血，卡片消耗掉
@@ -9498,6 +9615,23 @@ function stepGame(dt) {
   }
 
   tickNapalm(dt);
+  // 凤凰余烬：无敌＋移速翻倍＋触碰灼烧，2.5 秒后 40% 血重生
+  if (cards.phoenixT > 0) {
+    cards.phoenixT -= dt;
+    if (cards.phoenixT > 0) {
+      player.health = Math.max(player.health, 1);
+      spawnImpact(player.pos.clone().setY(player.pos.y + 0.8 + Math.sin(now * 9) * 0.25), null, 0xff8a2a, 3);
+    } else {
+      player.health = P.maxHealth * 0.4;
+      player.alive = true;
+      setPlayerGhost(false);
+      player.ghost = false;
+      spawnDeathBurst(player.pos, 0xffd24d);
+      spawnExplosion(player.pos.x, player.pos.y + 0.5, player.pos.z);
+      updateHUD();
+      notice('浴火重生 · 40% 生命', '#ffd24d');
+    }
+  }
   updateCorpses(dt);
   updateCamera(dt);
   camera.updateMatrixWorld();
@@ -9603,7 +9737,7 @@ function reset() {
   lightK = 0; lamp.intensity = 0; el.goggleTint.style.opacity = 0; updateLighting(1);
   ground.material.color.setHex(0xffffff);
   streak.n = 0; updateStreakHud();
-  cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; renderCards();
+  cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; cards.phoenixUsed = false; cards.phoenixT = 0; renderCards();
   cardChoiceAt = -1; weapon.spin = 0; bossTimer = 0; bossPending = 0;
   shockwaves.forEach(function (s) { scene.remove(s.mesh); s.mesh.material.dispose(); }); shockwaves.length = 0;
   el.bossbar.classList.remove('show'); el.cardsPanel.classList.add('hidden'); el.slowTint.style.opacity = 0; el.fireTint.style.opacity = 0; fireAcc = 0;
@@ -9618,6 +9752,7 @@ function reset() {
   player.alive = true;
   player.lastHitTime = -99;
   player.jetUnlocked = false; player.airJets = 0; jetBurstT = 0; jetHintUsed = false;   // 推进器每局重新解锁
+  surv.level = 0; surv.exp = 0; surv.gritUsedThisWave = false; surv.shadowUsedThisWave = false; surv.shadowT = 0;
   player.jetEnergy = 100; player.jetDepleted = false;
   hpLastFrac = 1; hpGhostFrac = 1; hpGhostHoldT = 0; hpFlashT = 0; tutReloadSeen = false;
   yaw = 0; pitch = -0.1; prevYaw = 0; turnLean = 0; hipYaw = 0;
@@ -9791,6 +9926,7 @@ window.__arena = {
   CFG: CFG,
   NAV: NAV, flowWaypoint: flowWaypoint, rebuildFlow: rebuildFlow, buildNav: buildNav,
   keys: keys, toggleMinimap: toggleMinimap, unlockJetpack: unlockJetpack, toggleHelp: toggleHelp,
+  surv: surv, addSurvExp: addSurvExp, cards: cards,
   get helpOpen() { return helpOpen; },
   get navDist() { return _navDist; },
   player: player,
