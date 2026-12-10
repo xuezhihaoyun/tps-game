@@ -454,7 +454,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.11</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.19</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -475,7 +475,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.11</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.19</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -501,7 +501,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.11</button>
+      <button id="logBtn">更新日志 · v2.19</button>
     </div>
   </div>
 </div>
@@ -509,7 +509,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.11</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.19</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -554,8 +554,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-22';
+const APP_VERSION = 'v2.19';
+const APP_BUILD = '2026-12-10-23';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
