@@ -466,7 +466,7 @@
       <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
       <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
       <div><b>Q</b></div><span>全屏</span>
-      <div><b>1 – 4</b></div><span>切换装备栏四格里的枪（滚轮也可以）。解锁的新枪在补给站里换装</span>
+      <div><b>1 – 4</b></div><span>切换装备栏四格里的枪。解锁的新枪在补给站里换装</span>
       <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
       <div><b>M</b></div><span>开关小地图</span>
       <div><b>H</b></div><span>操作面板（暂停）</span>
@@ -505,7 +505,7 @@
       <div><b>R</b></div><span>换弹（换弹中移速 -30%，切枪取消换弹且弹药不补充）</span>
       <div><b>F / G</b></div><span>F 用第 1 格道具，G 用第 2 格（护目镜、涉水靴、穿甲弹匣、兴奋剂、隔热服）</span>
       <div><b>V / B</b></div><span>V 用第 1 格卡片，B 用第 2 格（Boss 掉落，三选一）。被动卡拿着就生效</span>
-      <div><b>1 – 4</b></div><span>切换装备栏四格里的枪（滚轮也可以）</span>
+      <div><b>1 – 4</b></div><span>切换装备栏四格里的枪（滚轮不再切枪，防止误触）</span>
       <div><b>Enter</b></div><span>清波后立即进补给站（否则 8 秒后自动进）</span>
       <div><b>M</b></div><span>开关小地图</span>
       <div><b>Q</b></div><span>全屏</span>
@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-13';
+const APP_BUILD = '2026-12-10-14';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +549,14 @@ const APP_BUILD = '2026-12-10-13';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.13', date: '2026-12-10', title: '滚轮切枪移除 · 无人机让位减伤 · 怪物整体削弱',
+    items: [
+      '<b>滚轮切枪彻底移除</b>：切枪只保留数字键 1–4 与补给站换装，触板惯性滚动再也不可能「自动换枪」。',
+      '<b>无人机让位＋减伤</b>：伴随位置右移至肩下（不再挡准星视线）；武装模块伤害 14→9/秒、射速放缓（0.35→0.5 秒/发），每级成长 7→4，仍是助攻不是主力。',
+      '<b>怪物整体削弱约 20%</b>：近战伤害 13→10、冷却 1.0→1.15 秒；炮手能量弹 11→8、冷却 2.4→2.7 秒；弓箭手 12→9；飞行兵 6→5；喷火 dps 14→11；血量/速度/伤害的随波次成长全部放缓（近战速度 0.16→0.11/波、护甲 2.5%→2%/波且上限 35%→30%）；同屏上限 9→8、刷怪间隔 0.85→0.95 秒。',
+    ],
+  },
   {
     ver: 'v2.12', date: '2026-12-10', title: '彻底禁用自动切枪 · 脱战回血回归 · 打断提示修复',
     items: [
@@ -760,13 +768,13 @@ const CFG = {
   enemy: {
     radius: 0.45, height: 1.8,
     health: 78, speed: 2.9, speedVariance: 0.7,
-    attackRange: 1.85, attackDamage: 13, attackCooldown: 1.0,
+    attackRange: 1.85, attackDamage: 10, attackCooldown: 1.15,
     score: 100, headshotBonus: 50,
   },
   // 远程炮手：保持距离横移，蓄力后发射可躲避的能量弹
   gunner: {
     health: 56, speed: 2.5, keepMin: 9, keepMax: 17,
-    fireCooldown: 2.4, chargeTime: 0.6, projSpeed: 17, projDamage: 11,
+    fireCooldown: 2.7, chargeTime: 0.6, projSpeed: 17, projDamage: 8,
     score: 150,
   },
   drops: {
@@ -778,7 +786,7 @@ const CFG = {
   },
   economy: { killHunter: 15, killGunner: 25, killBoss: 200, headshot: 5, waveBase: 40, wavePer: 10 },
   armor: { baseMax: 50, perLevel: 25, absorb: 0.75 },   // 护甲先吸收 75% 伤害
-  wave: { baseCount: 4, perWave: 2, maxAlive: 9, spawnInterval: 0.85, breakTime: 8, gunnerFromWave: 2 },
+  wave: { baseCount: 4, perWave: 2, maxAlive: 8, spawnInterval: 0.95, breakTime: 8, gunnerFromWave: 2 },
   // 闪避翻滚：C 键，朝当前按着的方向（没按方向就朝前），没有无敌帧
   dodge: { speed: 13, dur: 0.45, cooldown: 1.5 },
   // 红色油桶可打爆（伤害随波次递增，大范围高伤+击退，每 3 波自动补充新油桶）
@@ -786,19 +794,19 @@ const CFG = {
   // 伴随无人机：商店里买，跟着玩家飞（材料包全部由玩家自己走过去拾取）；武装模块第 6 波起可在商店加装
   pet: { price: 90, fromWave: 2, baseSpeed: 5.0, speedPerLevel: 2.0, hover: 1.35,
     // 武装模块：无人机自动朝最近的敌人开小口径电光弹，伤害低，是助攻不是主力
-    combatFromWave: 6, gunPrice: 120, gunDps: 14, gunRange: 14, fireInterval: 0.35, gunDpsPerLevel: 7, gunMaxLevel: 2 },
+    combatFromWave: 6, gunPrice: 120, gunDps: 9, gunRange: 14, fireInterval: 0.5, gunDpsPerLevel: 4, gunMaxLevel: 2 },
   // 清波宝箱：掉在离玩家这段距离的空地上，金币保底再随机一样
   chest: { coinBase: 30, coinPerWave: 10, minDist: 10, maxDist: 22 },
   // 弓箭手：第 6 波起。走上高处，箭走抛物线能越过掩体，拉弓有抬手动作和弓弦声；站着不动几乎必中，横移变向能躲
   archer: {
     health: 60, speed: 2.6, keepMin: 11, keepMax: 26, fromWave: 6, maxAlive: 2,
-    fireCooldown: 2.8, drawTime: 0.65, arrowSpeed: 25, arrowDamage: 12, arrowGravity: 9.8, aimLead: 0.50, aimError: 0.30,
+    fireCooldown: 3.0, drawTime: 0.65, arrowSpeed: 25, arrowDamage: 9, arrowGravity: 9.8, aimLead: 0.50, aimError: 0.30,
     score: 150,
   },
   // 飞行兵：第 7 波起。悬在半空绕圈，朝下打短点射，要抬头打；从上面看得见绿篱里的你
   flyer: {
     health: 66, speed: 4.0, orbitMin: 6, orbitMax: 10, hover: 2.6, fromWave: 7, maxAlive: 2, orbitRate: 0.3, fireSlow: 0.25, flyTime: 2.0, cycleTime: 4.2,
-    fireCooldown: 2.5, burst: 3, burstGap: 0.12, bulletSpeed: 25, bulletDamage: 6, aimError: 1.5,
+    fireCooldown: 2.7, burst: 3, burstGap: 0.12, bulletSpeed: 25, bulletDamage: 5, aimError: 1.5,
     score: 180,
   },
   // 自爆兵：第 8 波起。跑得快，贴身点引信就炸；提前打爆它，能顺带炸到旁边的敌人
@@ -835,7 +843,7 @@ const CFG = {
   // 喷火兵：第 18 波起。贴近了朝你喷火（扇形、持续掉血），背上的油罐从背后打爆会把它自己炸死
   flamer: {
     health: 90, speed: 3.0, keepMin: 4, keepMax: 7.5, fromWave: 18, maxAlive: 2,
-    telegraph: 0.5, sprayTime: 1.2, cooldown: 3.2, range: 6.5, halfAngle: 0.38, dps: 14,
+    telegraph: 0.5, sprayTime: 1.2, cooldown: 3.4, range: 6.5, halfAngle: 0.38, dps: 11,
     fuelHp: 40, blastRadius: 3.6, blastDamage: 220, playerBlast: 30, score: 140,   // 油罐炸开很致命，周围的小兵基本清空
   },
   // Boss 重装督军：第 10 波起每 5 波一个。扫射、震地（跳起来躲）、召小兵，15 波起会冲撞（横移躲）；背后散热口是弱点
@@ -2925,19 +2933,6 @@ document.addEventListener('mouseup', function (e) {
 });
 document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 let lastWheel = 0, wheelLockUntil = 0;   // 刚从商店、暂停回来时先忽略滚轮：面板的滚动惯性会跟着冒出来，把枪切了
-document.addEventListener('wheel', function (e) {
-  // 开火或瞄准时忽略滚轮：战斗中误触滚轮/触板惯性导致"打着打着自动切枪"
-  if (state !== 'playing' || mouseDown || aiming) return;
-  if (performance.now() - lastWheel < 280 || performance.now() < wheelLockUntil) return;
-  lastWheel = performance.now();
-  // 滚轮只在装备栏里的四格之间切
-  const dir = e.deltaY > 0 ? 1 : -1;
-  for (let k = 1; k <= LOADOUT_MAX; k++) {
-    const n = (curSlot + dir * k + LOADOUT_MAX * 2) % LOADOUT_MAX;
-    if (loadout[n] !== null) { switchSlot(n); break; }
-  }
-}, { passive: true });
-
 document.addEventListener('mousemove', function (e) {
   if (state !== 'playing') return;
   const s = aiming ? CFG.camera.adsSensitivity : CFG.camera.sensitivity;
@@ -3815,7 +3810,7 @@ function spawnEnemy(type) {
   group.position.copy(sp);
   scene.add(group);
 
-  let hp = (T.health || E.health) + waveIndex * (type === 'hunter' ? 6 : 5);
+  let hp = (T.health || E.health) + waveIndex * (type === 'hunter' ? 4.5 : 4);
   if (boss) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
   if (type === 'elite') hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
   if (dino) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
@@ -3825,7 +3820,7 @@ function spawnEnemy(type) {
     pos: sp.clone(),
     vel: new THREE.Vector3(),
     health: hp, maxHealth: hp,
-    speed: type === 'hunter' ? E.speed + waveIndex * 0.16 + (Math.random() - 0.5) * E.speedVariance
+    speed: type === 'hunter' ? E.speed + waveIndex * 0.11 + (Math.random() - 0.5) * E.speedVariance
       : T.speed + (boss ? 0 : waveIndex * 0.08),
     radius: radius, height: height,
     onGround: !flying,
@@ -5611,7 +5606,7 @@ function fireProjectile(from, target) {
   const vel = target.clone().sub(from).normalize().multiplyScalar(CFG.gunner.projSpeed);
   core.lookAt(from.clone().add(vel));
   scene.add(core);
-  projectiles.push({ kind: 'orb', mesh: core, vel: vel, life: 4, dmg: CFG.gunner.projDamage + waveIndex });
+  projectiles.push({ kind: 'orb', mesh: core, vel: vel, life: 4, dmg: CFG.gunner.projDamage + waveIndex * 0.7 });
 }
 
 // 箭：木杆 + 箭头 + 尾羽，走抛物线，命中后插在原地三秒再消失
@@ -5633,7 +5628,7 @@ function fireArrow(from, target) {
   const vel = new THREE.Vector3((target.x - from.x) / T, (target.y - from.y) / T + 0.5 * A.arrowGravity * T, (target.z - from.z) / T);
   g.lookAt(from.clone().add(vel));
   scene.add(g);
-  projectiles.push({ kind: 'arrow', mesh: g, vel: vel, gravity: A.arrowGravity, life: 6, dmg: A.arrowDamage + waveIndex * 0.8, stuck: false });
+  projectiles.push({ kind: 'arrow', mesh: g, vel: vel, gravity: A.arrowGravity, life: 6, dmg: A.arrowDamage + waveIndex * 0.6, stuck: false });
 }
 // 飞行兵的直射弹：快、短、带一点散布
 function fireBullet(from, target, speed, dmg) {
@@ -5643,7 +5638,7 @@ function fireBullet(from, target, speed, dmg) {
   const vel = target.clone().sub(from).normalize().multiplyScalar(speed);
   core.lookAt(from.clone().add(vel));
   scene.add(core);
-  projectiles.push({ kind: 'bullet', mesh: core, vel: vel, life: 1.6, dmg: dmg || (CFG.flyer.bulletDamage + waveIndex * 0.5) });
+  projectiles.push({ kind: 'bullet', mesh: core, vel: vel, life: 1.6, dmg: dmg || (CFG.flyer.bulletDamage + waveIndex * 0.3) });
 }
 
 const _tmpA = new THREE.Vector3(), _prevP = new THREE.Vector3(), _segP = new THREE.Vector3();
@@ -5957,9 +5952,9 @@ function updatePet(dt) {
   // 默认待在玩家身后左侧
   // 待命点：右后方 2.6 米、高 2.55 米——在越肩镜头画面右上角之外，不挡准星
   _petGoal.set(
-    player.pos.x + Math.cos(yaw) * 0.9 + Math.sin(yaw) * 2.4,
-    player.pos.y + 2.55,
-    player.pos.z - Math.sin(yaw) * 0.9 + Math.cos(yaw) * 2.4
+    player.pos.x + Math.cos(yaw) * 0.9 + Math.sin(yaw) * 3.1,   // 再往右外侧挪，避开越肩视线
+    player.pos.y + 1.5,                                          // 高度降到肩下，不挡准星
+    player.pos.z - Math.sin(yaw) * 0.9 + Math.cos(yaw) * 3.1
   );
   let goalY = _petGoal.y;
 
@@ -6036,7 +6031,7 @@ const swampZones = [];
 let swampGroup = null;
 
 // 敌人护甲：第 5 波起每波 +2.5%，最高 35%；破甲按比例抵消护甲
-function enemyArmor() { return Math.max(0, Math.min(0.35, (waveIndex - (CFG.modes.armorWave - 1)) * 0.025)); }
+function enemyArmor() { return Math.max(0, Math.min(0.30, (waveIndex - (CFG.modes.armorWave - 1)) * 0.02)); }
 function playerPen() {
   return Math.min(1, 0.2 * (arsenal[curW].up.pen || 0) + 0.06 * streak.n + (fx.apmag > 0 ? 1 : 0));
 }
@@ -8422,7 +8417,7 @@ function updateEnemies(dt) {
       if (e.meleeWindup <= 0) {
         if (e.rig.bladeGlow) e.rig.bladeGlow.visible = false;
         if (dist < E.attackRange + 0.7 && sameLevel) {
-          damagePlayer(E.attackDamage + waveIndex, e.pos, 'melee');
+          damagePlayer(E.attackDamage + waveIndex * 0.7, e.pos, 'melee');
           e.attackAnim = 1;
         }
       }
