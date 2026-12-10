@@ -53,6 +53,7 @@
   #hpbar { height: 22px; background: rgba(6,10,16,.72); border: 1.5px solid rgba(255,255,255,.9);
     position: relative; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.5); }
   #hpbar.lowhp { border-color: rgba(255,110,90,.95); animation: hpPulse .8s ease-in-out infinite; }
+  #hpbar.healed { border-color: rgba(123,220,106,.95) !important; box-shadow: 0 0 12px rgba(123,220,106,.55); }
   #hpfill { position: absolute; inset: 0; width: 100%; transform-origin: left center;
     background: linear-gradient(90deg, #4dd0ff, #7bdc6a); transition: transform .12s linear; }
   #hpfill.mid { background: linear-gradient(90deg, #d8a92f, #ffd24d); }
@@ -290,6 +291,7 @@
   #coins { position: absolute; top: 22px; left: 28px; font-size: 22px; font-weight: 700;
     color: #ffd24d; font-variant-numeric: tabular-nums; }
   .dn.coin { color: #ffd24d; font-size: 15px; }
+  .dn.heal { color: #7bdc6a; font-size: 15px; }
 
   /* 补给站（固定长宽、单屏不滚动、切页不跳动） */
   #shop { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -530,7 +532,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-19';
+const APP_BUILD = '2026-12-10-20';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +551,13 @@ const APP_BUILD = '2026-12-10-19';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.18', date: '2026-12-10', title: '宠物转向与瞄准姿态 · 吸血反馈可视化',
+    items: [
+      '<b>宠物转向与瞄准姿态</b>：三层姿态优先级——攻击时机头对准被攻击目标（武装吊舱俯仰同步打高打低）、移动时面向移动方向、悬停时跟随主人朝向；转向速率提升，人物转身宠物立刻跟上。',
+      '<b>吸血反馈可视化</b>：吸血卡击杀回血时在角色头顶飘绿色「+6」治疗数字，血条绿色脉冲一下——吸了多少一目了然；满血时不再空飘（没吸到就不显示）。',
+    ],
+  },
   {
     ver: 'v2.17', date: '2026-12-10', title: '宠物系统：小鸟/直升机/战斗机/小飞象/小飞龙/凤凰',
     items: [
@@ -4975,7 +4984,14 @@ function damageEnemy(enemy, dmg, headshot) {
   const coinMul = enemy.type === 'elite' ? CFG.elite.coinMul : 1;
   const totalCoin = earn * coinMul + (enemy.type === 'dino' ? CFG.dino.coin : 0);
   coins += totalCoin;
-  if (cardHas('leech') && player.alive) { player.health = Math.min(P.maxHealth, player.health + 6); }   // 吸血卡
+  if (cardHas('leech') && player.alive) {                                            // 吸血卡：飘绿字 + 血条绿闪，吸了多少一目了然
+    const healed = Math.min(6, P.maxHealth - player.health);
+    player.health = Math.min(P.maxHealth, player.health + 6);
+    if (healed > 0.5) {
+      spawnDamageNumber(player.pos.clone().setY(player.pos.y + 1.9), '+' + Math.round(healed), 'heal');
+      hpHealFlashT = 0.5;
+    }
+  }
   spawnDamageNumber(enemy.pos.clone().setY(enemy.pos.y + 2.2), '+' + totalCoin + ' ◆', 'coin');
   if (enemy.type === 'boss' || enemy.type === 'dino') {
     onBossKilled(enemy);
@@ -6306,14 +6322,22 @@ function updatePet(dt) {
     }
   }
 
-  // 姿态：机头对着要去的地方，前后左右随速度微倾；旋翼常转
+  // 姿态三层优先级：①攻击时机头对准被攻击目标 ②移动时面向移动方向 ③悬停时跟随主人朝向
   pet.group.position.copy(pet.pos);
   const sp = Math.hypot(pet.vel.x, pet.vel.z);
-  if (sp > 0.25) {
-    let dy = Math.atan2(-pet.vel.x, -pet.vel.z) - pet.group.rotation.y;
-    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    pet.group.rotation.y += dy * Math.min(1, dt * 5);
-  }
+  const tgt = (pet.gunLvl > 0 && waveIndex >= pc.combatFromWave && pet.gunTarget && !pet.gunTarget.dead) ? pet.gunTarget : null;
+  let wantYaw;
+  if (tgt) wantYaw = Math.atan2(-(tgt.pos.x - pet.pos.x), -(tgt.pos.z - pet.pos.z));
+  else if (sp > 0.4) wantYaw = Math.atan2(-pet.vel.x, -pet.vel.z);
+  else wantYaw = yaw;
+  let dy = wantYaw - pet.group.rotation.y;
+  dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  pet.group.rotation.y += dy * Math.min(1, dt * (tgt ? 10 : 8));
+  // 武装吊舱俯仰对准目标高度（打得高也打得低）
+  if (tgt && pet.gunBarrel) {
+    const pitch = Math.atan2((tgt.pos.y + 1.0) - pet.pos.y, Math.hypot(tgt.pos.x - pet.pos.x, tgt.pos.z - pet.pos.z) || 0.001);
+    pet.gunBarrel.rotation.x += (pitch - pet.gunBarrel.rotation.x) * Math.min(1, dt * 9);
+  } else if (pet.gunBarrel) pet.gunBarrel.rotation.x *= 1 - Math.min(1, dt * 6);
   pet.group.rotation.x += (sp * 0.045 - pet.group.rotation.x) * Math.min(1, dt * 6);
   pet.group.rotation.z += (Math.sin(now * 2.1) * 0.03 - pet.group.rotation.z) * Math.min(1, dt * 6);
   pet.spin += dt * (28 + sp * 6);
@@ -6764,7 +6788,7 @@ const el = {
 };
 
 // 血条受击反馈状态：白闪 + 掉血段延迟 0.3s 消失
-let hpLastFrac = 1, hpGhostFrac = 1, hpGhostHoldT = 0, hpFlashT = 0;
+let hpLastFrac = 1, hpGhostFrac = 1, hpGhostHoldT = 0, hpFlashT = 0, hpHealFlashT = 0;
 
 // 战斗 HUD 逐帧反馈：低血脉动、血条白闪与掉血段、换弹环/条、空弹红字（随 stepGame 每帧走，单步调试也能看到）
 function updateCombatHud(realDt) {
@@ -6777,6 +6801,9 @@ function updateCombatHud(realDt) {
   if (hpGhostHoldT > 0) hpGhostHoldT -= realDt;
   else if (hpGhostFrac > hpLastFrac) hpGhostFrac = Math.max(hpLastFrac, hpGhostFrac - realDt * 2.2);
   el.hpghost.style.width = (Math.max(hpGhostFrac, hpLastFrac) * 100).toFixed(2) + '%';
+  // 吸血回血：血条绿色脉冲
+  hpHealFlashT -= realDt;
+  el.hpbar.classList.toggle('healed', hpHealFlashT > 0);
   // 换弹进度：准星环 + 右下弹药条同步；被打断时红字提示
   if (weapon.reloading) {
     const pr = Math.max(0, Math.min(1, (now - weapon.reloadStart) / (weapon.reloadEnd - weapon.reloadStart)));
