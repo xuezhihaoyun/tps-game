@@ -530,7 +530,7 @@
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
 const APP_VERSION = 'v2.11';
-const APP_BUILD = '2026-12-10-16';
+const APP_BUILD = '2026-12-10-17';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -549,6 +549,14 @@ const APP_BUILD = '2026-12-10-16';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.15', date: '2026-12-10', title: '敌人不再全知全能 · 两张特效技能卡',
+    items: [
+      '<b>修复「全场怪都知道你在哪」</b>：原先只要没蹲草丛，隔墙也算「看见」，警报永不过期，全部敌人顺着流场直奔你的实时坐标；现在警报只有敌兵真有视线（不隔墙）才会刷新——脱离视线 1 秒后敌人转为搜索最后目击点，走到跟前没看到人就散开翻找，找了一会儿就走开巡逻。躲进掩体断开视线成为真正的战术动作。',
+      '<b>新增特效技能卡「EMP 冲击波」</b>：Boss 卡池新增主动卡（V/B 释放），以你为中心放出青色冲击波：8 米内敌人眩晕 1.6 秒、击退并受 30 伤害，专门反制被围殴；冷却 25 秒。',
+      '<b>新增特效技能卡「燃烧弹雨」</b>：Boss 卡池新增主动卡，呼叫 6 发燃烧弹轰击附近敌人最密集处，每发爆炸 40 伤害并留下 3.5 秒燃烧区（对敌持续伤害，自己站进去也烧）；冷却 35 秒。',
+    ],
+  },
   {
     ver: 'v2.14', date: '2026-12-10', title: '怪物削弱幅度回调至 5% · 无人机伤害恢复',
     items: [
@@ -898,6 +906,8 @@ const CFG = {
     ammo:   { name: '弹匣无限', desc: '8 秒不耗弹药。冷却 30 秒', dur: 8, cd: 30 },
     leech:  { name: '吸血', desc: '每杀一个敌人回 6 血' },
     shield: { name: '护盾', desc: '护甲上限 +30，脱战 4 秒后护甲每秒回 4' },
+    emp:     { name: 'EMP 冲击波', desc: '以你为中心放出冲击波：8 米内敌人眩晕 1.6 秒、击退并受 30 伤害。冷却 25 秒', dur: 0, cd: 25 },
+    napalm:  { name: '燃烧弹雨', desc: '呼叫 6 发燃烧弹轰击附近敌人最密集处，每发爆炸 40 伤害并留下 3.5 秒燃烧区。冷却 35 秒', dur: 0, cd: 35 },
   },
 };
 
@@ -3837,6 +3847,7 @@ function spawnEnemy(type) {
     recoilAnim: 0,
     nextStrafeFlip: now + 2 + Math.random() * 2,
     attackAnim: 0,
+    stunT: 0,
     sidestep: Math.random() < 0.5 ? 1 : -1,
     walkPhase: Math.random() * 6.28,
     hitFlash: 0,
@@ -7855,6 +7866,8 @@ function steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp) {
     const l = d.length();
     return l > 0.2 ? d.multiplyScalar(e.speed / l) : new THREE.Vector3();
   }
+  // 走到最后目击点跟前却没看见人：就地散开搜索一阵（而不是围在坐标点发呆）
+  if (!e.sees && e.searchLeft <= 0 && distF < 2.4 && alert.t >= 0.4) e.searchLeft = H.searchTime;
   if (!e.sees && alert.t >= H.loseTime) {
     // 跟丢了：先回到最后暴露点附近找，找一会儿没找到就走开巡逻，不会一直围着草丛转
     if (e.searchLeft > 0) {
@@ -8205,9 +8218,115 @@ function useCard(slot) {
   if (cards.cd[slot] > 0) { notice(c.name + '冷却中 ' + Math.ceil(cards.cd[slot]) + ' 秒', '#9fb0c0'); return; }
   cards.active[id] = c.dur;
   cards.cd[slot] = c.cd;
+  if (id === 'emp') cardEffectEMP();
+  if (id === 'napalm') cardEffectNapalm();
   SFX.chime();
   notice('卡片：' + c.name, '#c9a6ff');
   renderCards();
+}
+
+// ── EMP 冲击波：8 米内敌人眩晕 1.6 秒 + 击退 + 30 伤害；青色冲击环特效 ──
+function cardEffectEMP() {
+  const R = 8;
+  const ring = new THREE.Mesh(SHOCK_GEO, new THREE.MeshBasicMaterial({ color: 0x4dd0ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(player.pos.x, Math.max(0.5, player.pos.y + 0.4), player.pos.z);
+  scene.add(ring);
+  shockwaves.push({ mesh: ring, x: player.pos.x, y: ring.position.y, z: player.pos.z, r: 0.8, maxR: R, hit: false });
+  addTrauma(0.55);
+  SFX.explode(0.5);
+  SFX.rail();
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > R) continue;
+    e.stunT = 1.6;
+    e.meleeWindup = 0;
+    const push = (1 - d / R) * 16 + 6;
+    if (d > 0.01) { e.vel.x += (dx / d) * push; e.vel.z += (dz / d) * push; }
+    damageEnemy(e, 30, false);
+  }
+}
+
+// ── 燃烧弹雨：敌人最密集处落 6 发，每发爆炸 40 伤害 + 3.5 秒燃烧区 ──
+const pendingNapalm = [];
+const napalmPatches = [];
+function cardEffectNapalm() {
+  // 目标点：8~22 米内敌人最密集处；没有敌人就落在准星方向 10 米
+  let best = null, bestScore = 0;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    if (d < 8 || d > 22) continue;
+    let score = 0;
+    for (let k = 0; k < enemies.length; k++) {
+      const o = enemies[k];
+      if (!o.dead && Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z) < 4.5) score++;
+    }
+    if (score > bestScore) { bestScore = score; best = e; }
+  }
+  let cx, cz;
+  if (best) { cx = best.pos.x; cz = best.pos.z; }
+  else {
+    const f = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    cx = player.pos.x + f.x * 10; cz = player.pos.z + f.z * 10;
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * 6.283, r = Math.random() * 3.6;
+    pendingNapalm.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, t: 0.35 + i * 0.16 });
+  }
+  notice('燃烧弹已呼叫，注意站位', '#ff8a3d');
+}
+
+function tickNapalm(dt) {
+  for (let i = pendingNapalm.length - 1; i >= 0; i--) {
+    const n = pendingNapalm[i];
+    n.t -= dt;
+    if (n.t > 0) continue;
+    pendingNapalm.splice(i, 1);
+    // 落地：爆炸 + 燃烧区
+    for (let k = 0; k < enemies.length; k++) {
+      const e = enemies[k];
+      if (e.dead) continue;
+      const d = Math.hypot(e.pos.x - n.x, e.pos.z - n.z);
+      if (d < 3 && Math.abs(e.pos.y - (groundHeightAt(n.x, n.z) || 0)) < 2.2) damageEnemy(e, 40, false);
+    }
+    const dP = Math.hypot(player.pos.x - n.x, player.pos.z - n.z);
+    if (dP < 3.2) damagePlayer(18, new THREE.Vector3(n.x, 0, n.z), 'blast');
+    spawnImpact(new THREE.Vector3(n.x, 0.4, n.z), null, 0xff8a2a, 16);
+    addTrauma(Math.max(0.1, 0.4 - dP * 0.02));
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(3, 24), new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }));
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(n.x, groundHeightAt(n.x, n.z) + 0.05, n.z);
+    scene.add(patch);
+    napalmPatches.push({ x: n.x, z: n.z, r: 3, life: 3.5, mesh: patch });
+    SFX.explode(Math.max(0.2, 1 - dP / 40));
+  }
+  for (let i = napalmPatches.length - 1; i >= 0; i--) {
+    const pc = napalmPatches[i];
+    pc.life -= dt;
+    pc.mesh.material.opacity = Math.min(0.42, pc.life / 3.5 * 0.42 + 0.08);
+    for (let k = 0; k < enemies.length; k++) {
+      const e = enemies[k];
+      if (e.dead) continue;
+      if (Math.hypot(e.pos.x - pc.x, e.pos.z - pc.z) < pc.r) {
+        e.health -= 9 * dt;
+        e.hitFlash = Math.max(e.hitFlash, 0.05);
+        if (e.health <= 0) damageEnemy(e, 1, false);
+      }
+    }
+    if (state === 'playing' && player.alive && Math.hypot(player.pos.x - pc.x, player.pos.z - pc.z) < pc.r) {
+      fireTick(6 * dt);                              // 自己站进燃烧区也会烧（防火服减伤）
+    }
+    if (pc.life <= 0) {
+      scene.remove(pc.mesh);
+      pc.mesh.geometry.dispose(); pc.mesh.material.dispose();
+      napalmPatches.splice(i, 1);
+    }
+  }
 }
 function renderCardSlotsChoice() {
   el.cardSlots.innerHTML = '';
@@ -8224,7 +8343,7 @@ function openCardChoice() {
   state = 'cards'; mouseDown = false; aiming = false;
   if (document.pointerLockElement) document.exitPointerLock();
   // 加权抽三张：替身权重高（后期保命），已经拿着的不再出
-  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2 };
+  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3 };
   const pool = Object.keys(CFG.cards).filter(function (id) { return !cardHas(id); });
   const opts = [];
   while (opts.length < 3 && pool.length) {
@@ -8297,7 +8416,7 @@ function updateEnemies(dt) {
     const sameLevel = Math.abs(e.pos.y - player.pos.y) < 1.0;
     // 看不看得见你：没隐蔽、或被撞到（0.7 米内）、或飞行兵从上面看见了
     e.sees = e.type === 'boss' || !hidden || dist < H.closeSight || (flyer && e.losOK);   // Boss 传感器好，隐蔽也躲不过
-    if (e.sees) anySees = true;
+    if (e.sees && e.losOK) anySees = true;   // 只有真的有视线（不隔墙）才刷新警报，否则警报过期后敌人去搜最后目击点
 
     // 知道你在绿篱里的兵：直接朝绿篱里走，走到跟前就翻出你
     e.knowsHedge = player.hedgeKnownT > now && e.seesHedge;
@@ -8353,6 +8472,12 @@ function updateEnemies(dt) {
       resolveFlyerWalls(e, e.radius, e.height);
     } else {
       const ek = modes.ice ? CFG.ice.enemyMul : 1;      // 冰面上敌人也打滑
+      if (e.stunT > 0) {                                 // EMP 眩晕：走不动、举刀取消
+        e.stunT -= dt;
+        wish.set(0, 0, 0);
+        e.meleeWindup = 0;
+        if (e.rig && e.rig.bladeGlow) e.rig.bladeGlow.visible = false;
+      }
       e.vel.x += (wish.x - e.vel.x) * Math.min(1, dt * 7 * ek);
       e.vel.z += (wish.z - e.vel.z) * Math.min(1, dt * 7 * ek);
       e.vel.y -= P.gravity * dt;
@@ -9035,6 +9160,7 @@ function stepGame(dt) {
     }
   }
 
+  tickNapalm(dt);
   updateCorpses(dt);
   updateCamera(dt);
   camera.updateMatrixWorld();
