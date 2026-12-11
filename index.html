@@ -367,6 +367,8 @@
   .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 12px;
     background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
   .shop-item.syn-on { border-color: rgba(201,166,255,.55); background: rgba(201,166,255,.08); }
+  .shop-item.syn { display: block; }
+  .shop-item.syn .nm span { font-weight: 400; }
   .shop-item .nm { font-weight: 600; font-size: 13.5px; }
   .shop-item .ds { font-size: 11.5px; opacity: .66; }
   .pips { display: flex; gap: 3px; margin-top: 3px; }
@@ -458,7 +460,7 @@
 <div id="shop" class="hidden">
   <div class="panel">
     <div class="shop-head">
-      <div><h2 id="shopTitle">补给站 <span class="ver">v2.19</span></h2><div class="sub" id="shopSub"></div></div>
+      <div><h2 id="shopTitle">补给站 <span class="ver">v2.21</span></h2><div class="sub" id="shopSub"></div></div>
       <div id="shopCoins">◆ 0</div>
     </div>
     <div id="shopTabs"></div>
@@ -479,7 +481,7 @@
 <div id="overlay">
   <div class="card">
     <h1>ARENA<span>.</span></h1>
-    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.19</div>
+    <div class="sub" id="subtitle">第三人称射击原型 · Three.js · v2.21</div>
     <div id="finalStats" class="hidden"></div>
     <div id="keys">
       <div><b>W A S D</b></div><span>移动</span>
@@ -505,7 +507,7 @@
     <div id="cta">点击任意位置开始 →</div>
     <div class="menu-actions">
       <button id="fsBtn2">全屏（Q）</button>
-      <button id="logBtn">更新日志 · v2.19</button>
+      <button id="logBtn">更新日志 · v2.21</button>
     </div>
   </div>
 </div>
@@ -513,7 +515,7 @@
 <div id="changelogModal" class="hidden">
   <div class="panel">
     <div class="cl-head">
-      <h2>更新日志 <span class="ver">v2.0 → v2.19</span></h2>
+      <h2>更新日志 <span class="ver">v2.0 → v2.21</span></h2>
       <button id="changelogClose">关闭</button>
     </div>
     <div id="changelogBody"></div>
@@ -558,8 +560,8 @@
 'use strict';
 
 // 当前版本与线上固定地址无感防缓存自动刷新（访问主地址即可自动检测新版本，无需带 ?v= 参数）
-const APP_VERSION = 'v2.19';
-const APP_BUILD = '2026-12-10-23';
+const APP_VERSION = 'v2.21';
+const APP_BUILD = '2026-12-11-02';
 (function checkRemoteVersion() {
   if (!location.protocol || location.protocol.indexOf('http') !== 0) return;
   fetch('version.json?_=' + Date.now(), { cache: 'no-store' })
@@ -578,6 +580,16 @@ const APP_BUILD = '2026-12-10-23';
 
 // 内置版本更新日志（与仓库 CHANGELOG.md 保持同步）
 const CHANGELOG_DATA = [
+  {
+    ver: 'v2.21', date: '2026-12-11', title: '符文与协同（Build 深度） · 沼泽重构与夜战分区',
+    items: [
+      '<b>新增符文系统（可堆叠小件）</b>：Boss 保底掉一枚、清波宝箱第 10 波起 60% 概率再掉一枚，同名自动堆叠——猎手刻印（暴击率 +6%/层）、弹射晶片（子弹 14% 概率弹向附近敌人）、血契石（击杀回 2 血/层）、御甲片（脱战回甲 +1.5/秒/层）、连锁符文（击杀引雷电跃迁）、余烬符文（爆炸燃烧 +25%/层）。左上角常驻显示已拿符文。',
+      '<b>新增武器×卡片协同对</b>：时缓+霰弹「泥泞凝滞」、吸血+霰弹「腥味狂欢」、隐身+冲锋枪「暗影连射」（开枪不再破隐）、EMP+磁轨炮「超载脉冲」（4 秒必暴击）、燃烧弹雨+火箭筒「烈火风暴」（爆炸留燃烧区）、护盾+加特林「移动碉堡」（回甲不要求脱战）。弹卡三选一和补给站新「协同」页签都会提示。',
+      '<b>沼泽重构</b>：从七个小泥点改为五片带芦苇丛和岩石掩体的大湖区（半径 8.5～13 米），间距拉开留干地走廊；芦苇不挡弹不挡路，岩石是真掩体；小地图画出湖斑。',
+      '<b>雷雨×沼泽联动</b>：雷雨阶段你站在湖里又没避雷针时，天雷会优先追着你劈——泥地里不安全，拿了避雷针才敢蹚。',
+      '<b>地形分区（常驻）</b>：东侧车场（两辆废卡车+警车，车顶灯条 EMP 时会闪）、西侧集装箱堆场（锈红/蓝绿三层高堆）；第 10 波夜战起东工场和西堆场各竖起两根蓝灯灯杆，灯下 9 米明显更亮，被夜战压制就往灯下退。',
+    ],
+  },
   {
     ver: 'v2.19', date: '2026-12-10', title: '传说卡凤凰余烬 · 战场生存等级（主题成长）',
     items: [
@@ -4982,6 +4994,9 @@ function shoot() {
         seen.add(ud.enemy); hitsN++;
         let dmg = W.damage * (ud.head ? W.headshotMul : ud.mul);
         dmg *= 1 - enemyArmor() * (1 - Math.max(playerPen(), W.armorPen || 0));   // 磁轨炮几乎无视护甲
+        // 暴击判定与普通枪同源：猎手刻印逐发判，超载脉冲窗口内磁轨炮必暴
+        if (empChargeT > 0) dmg *= 2;
+        else if (relicCount('crit') > 0 && Math.random() < relicCount('crit') * 0.06) dmg *= 2;
         if (ud.enemy.type === 'shield') dmg *= 0.35;          // 盾牌挡不住穿甲弹，但也削一点
         const killed = damageEnemy(ud.enemy, dmg, ud.head);
         spawnDamageNumber(h.point, dmg, killed ? 'kill' : (ud.head ? 'head' : ''));
@@ -6670,11 +6685,11 @@ function buildSwamp() {
   swampGroup = new THREE.Group();
   for (let i = 0; i < 5; i++) {
     let pos = null;
-    for (let t = 0; t < 60 && !pos; t++) {
+    for (let t = 0; t < 80 && !pos; t++) {
       const c = new THREE.Vector3((Math.random() * 2 - 1) * (ARENA - 12), 0, (Math.random() * 2 - 1) * (ARENA - 12));
       if (Math.hypot(c.x - SPAWN_POINT.x, c.z - SPAWN_POINT.z) < 14) continue;           // 出生点不在泥里
-      if (isBlocked(c, 8)) continue;
-      if (swampZones.some(function (z) { return Math.hypot(z.x - c.x, z.z - c.z) < z.r + 24; })) continue;   // 间距拉大，留干地走廊
+      if (isBlocked(c, 3.5)) continue;                                                   // 湖心附近留空即可，箱子落在湖里就是孤岛
+      if (swampZones.some(function (z) { return Math.hypot(z.x - c.x, z.z - c.z) < z.r + 22; })) continue;   // 间距拉大，留干地走廊
       pos = c;
     }
     if (!pos) continue;
@@ -7786,7 +7801,7 @@ function renderShop() {
       const hasCard = cardHas(s.card);
       const hasGun = loadout.indexOf(s.gun) >= 0;
       const row = document.createElement('div');
-      row.className = 'shop-item' + (hasCard && hasGun ? ' syn-on' : '');
+      row.className = 'shop-item syn' + (hasCard && hasGun ? ' syn-on' : '');
       const nm = document.createElement('div'); nm.className = 'nm';
       nm.innerHTML = (hasCard && hasGun ? '✦ ' : '') + s.name + ' <span style="opacity:.65;font-size:12px">' + CFG.cards[s.card].name + ' + ' + arsenal[s.gun].def.short + '</span>';
       const ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = s.desc + (hasCard && hasGun ? '' : hasCard ? '（缺 ' + arsenal[s.gun].def.short + '：去换装页签装入）' : hasGun ? '（缺 ' + CFG.cards[s.card].name + '：Boss 三选一或宝箱出卡）' : '（两样都没有）');
@@ -10325,11 +10340,11 @@ window.__arena = {
   wstats: wstats,
   upg: upg,
   get coins() { return coins; }, set coins(v) { coins = v; updateHUD(); },
-  // 调试单步：不依赖 requestAnimationFrame，按固定步长推进 n 帧
+  // 调试单步：不依赖 requestAnimationFrame，按固定步长推进 n 帧（同步推协同计时器，与真实循环一致）
   step: function (n, dt) {
     dt = dt || 1 / 60;
     // 正常流程里 render 会刷新世界矩阵；单步不渲染，得手动刷，否则射线打的是旧位置
-    for (let i = 0; i < (n || 1); i++) { realDt = dt; now += dt; stepGame(dt); scene.updateMatrixWorld(); }
+    for (let i = 0; i < (n || 1); i++) { realDt = dt; now += dt; stepGame(dt); tickSynergy(dt); scene.updateMatrixWorld(); }
   },
   get now() { return now; },
   get curW() { return curW; },
