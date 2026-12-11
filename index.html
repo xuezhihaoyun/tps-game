@@ -5463,6 +5463,7 @@ function findDropSpot(pos) {
 
 function spawnPickup(kind, pos, gunIdx, relicId) {
   const g = new THREE.Group();
+  let beam = null;                               // 光柱引用：relic/can/chest 分支里赋值（提前声明避免 TDZ）
   const spot = kind === 'chest'
     ? { x: pos.x, y: groundHeightAt(pos.x, pos.z), z: pos.z }
     : findDropSpot(pos);
@@ -5559,7 +5560,6 @@ function spawnPickup(kind, pos, gunIdx, relicId) {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.04;
   g.add(ring);
-  let beam = null;
   if (kind === 'can') {
     beam = new THREE.Mesh(PK.canBeamGeo, PK.canBeamMat);
     beam.position.y = 5;
