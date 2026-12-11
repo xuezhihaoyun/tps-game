@@ -591,6 +591,15 @@ const CHANGELOG_DATA = [
     ],
   },
   {
+    ver: 'v2.20', date: '2026-12-11', title: '跳跃手感（预输入缓冲＋落台宽限）· 首帧着色器预热',
+    items: [
+      '<b>跳跃预输入缓冲</b>：落地前 0.12 秒内按的空格会被记住，落地瞬间自动起跳——连跳时手滑早按了一点不再吞输入。按住空格仍是落地即跳，老习惯不变。',
+      '<b>落台宽限（Coyote Time）</b>：跑出平台边缘后 0.09 秒内按跳仍算地面起跳——贴边跳箱子和平台时「明明按了却没跳」的情况消失。',
+      '<b>推进器二段跳不变</b>：仍然要重新按一下空格才触发，按住不连发。',
+      '<b>首帧着色器预热</b>：开局前把绿篱隐身半透明、枪焰、发光护目镜等「第一次见到才现场编译」的材质提前烘进 GPU，进草丛、开火的第一次不再有微卡顿（同类开源项目实测：游玩期着色器编译是最大卡顿源）。',
+    ],
+  },
+  {
     ver: 'v2.19', date: '2026-12-10', title: '传说卡凤凰余烬 · 战场生存等级（主题成长）',
     items: [
       '<b>金色传说视觉</b>：稀有卡三选一升级为流光金边＋金底金字＋周期扫光＋「★ 传说」角标。',
@@ -778,6 +787,8 @@ const CFG = {
     sprintDrain: 14,                                // 疾跑耗体力 14/秒（与推进器共用体力条），满格约跑 7 秒
     jetRegenGround: 20,                             // 仅落地（地面/箱子/平台）且不疾跑时回能 20/秒，空中不回复（空格到满约 5 秒）
     jetAccel: 26,
+    // 跳跃手感：预输入缓冲（落地前 0.12s 内按的空格，落地瞬间起跳）＋ 落台宽限（离开平台 0.09s 内仍可起跳）
+    jumpBuffer: 0.12, coyoteTime: 0.09,
     maxHealth: 100,
   },
   camera: {
@@ -2221,6 +2232,8 @@ const player = {
   airJets: 0,                                 // 每次腾空可用推进器次数
   jetEnergy: 100,                             // 推进器能量（体力式）：耗尽后要充满才能再用
   jetDepleted: false,                         // 能量耗尽锁定：充满前不能点火
+  jumpBufferT: 0,                             // 跳跃预输入剩余时间：落地前按空格，落地瞬间自动起跳
+  coyoteT: 0,                                 // 落台宽限剩余时间：刚离开平台的一瞬仍可起跳
 };
 
 const playerRig = new THREE.Group();
@@ -7981,12 +7994,24 @@ function updatePlayer(dt) {
     player.vel.z *= f;
   }
 
-  if (keys['Space']) {
+  // 跳跃：预输入缓冲＋落台宽限。缓冲窗口内按过空格、且（在地面）或（刚离地不到宽限期）就起跳；
+  // 按住空格时持续刷新缓冲，保持原来“按住落地即跳”的手感；推进器二段跳仍要重新按一下（按住不连发）
+  if (keys['Space']) player.jumpBufferT = P.jumpBuffer;
+  if (player.jumpBufferT > 0) {
+    player.jumpBufferT -= dt;
     if (player.onGround) {
       player.vel.y = P.jumpSpeed;
       player.onGround = false;
       player.airJets = 1;                       // 落地重置二段跳次数
-    } else if (keys['Space'] && !spaceHeld && player.jetUnlocked && player.airJets > 0 && player.vel.y < P.jetSpeed
+      player.jumpBufferT = 0;
+    } else if (!spaceHeld && player.coyoteT > 0 && player.vel.y <= 0.01) {
+      // 刚离开平台还没起过跳：宽限期内仍算地面跳（要在 vel 反转向下前用掉，不然变成腾空后补跳）
+      player.vel.y = P.jumpSpeed;
+      player.onGround = false;
+      player.airJets = 1;
+      player.coyoteT = 0;
+      player.jumpBufferT = 0;
+    } else if (!spaceHeld && player.jetUnlocked && player.airJets > 0 && player.vel.y < P.jetSpeed
                && player.jetEnergy >= P.jetCost && !player.jetDepleted) {
       // 背包推进器二段跳：空中再按一次空格触发（要重新按一下，按住不连发）；耗一格能量，耗尽要充满才能再用
       player.airJets--;
@@ -7996,8 +8021,12 @@ function updatePlayer(dt) {
       jetBurstT = 0.5;
       SFX.jet();
       jetHintUsed = true;
+      player.jumpBufferT = 0;
     }
   }
+  // 落台宽限计时：离地后衰减，落地时充满（拾到 0.09 秒内按跳仍能起跳）
+  if (player.onGround) player.coyoteT = P.coyoteTime;
+  else player.coyoteT = Math.max(0, player.coyoteT - dt);
   spaceHeld = !!keys['Space'];
   // 体力回能：只有落地（地面/箱子/平台顶都算）且没在疾跑才回，空中不回复；耗尽锁定状态下回满才解锁
   if (player.jetEnergy < 100 && player.onGround && !sprinting) {
@@ -10122,7 +10151,7 @@ function reset() {
   chainCd = 0; empChargeT = 0;
   bannerTime = 0; noticeTime = 0; dmgDirTime = 0; hitmarkerTime = 0;
   el.countdown.classList.remove('show');
-  dodge.active = false; dodge.cd = 0;
+  dodge.active = false; dodge.cd = 0; player.jumpBufferT = 0; player.coyoteT = 0;
   alert.t = 99; alert.pos.copy(player.pos); player.revealUntil = 0; player.inHedge = false; player.inHedgeObj = null;
   if (player.ghost) { player.ghost = false; setPlayerGhost(false); el.stealth.classList.remove('show'); }
   player.stealthArmed = true; player.stealthLeft = CFG.hedge.stealthTime; player.hedgeOutT = 99; player.wasHidden = false; playerTrail.length = 0;
@@ -10393,6 +10422,17 @@ renderItems();
 renderCards();
 updateHUD();
 if (SHOWCASE) initShowcase();
+
+// 首帧前编译全部着色器：把绿篱隐身、枪焰、发光护目镜这些“开局不可见”的透明材质提前烘进 GPU，
+// 避免第一次触发时现场编译造成掉帧（同类项目实测：游玩期着色器编译是最大卡顿源）
+try {
+  scene.updateMatrixWorld(true);
+  renderer.compile(scene, camera);
+  setPlayerGhost(true);
+  renderer.compile(scene, camera);
+  setPlayerGhost(false);
+} catch (e) { console.warn('着色器预热失败（不影响游玩）', e); }
+
 animate();
 
 })();
