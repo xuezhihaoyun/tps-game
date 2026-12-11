@@ -206,10 +206,12 @@
   #items { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
   #items span { font-size: 12px; letter-spacing: .08em; padding: 3px 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.28); }
   #items span.empty { opacity: .35; }
-  #cardsHud { position: absolute; top: 54px; left: 28px; display: flex; gap: 6px; }
+  #cardsHud { position: absolute; top: 54px; left: 28px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 46vw; }
   #cardsHud span { font-size: 13.5px; letter-spacing: .08em; padding: 4px 9px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.28); }
   #cardsHud span.empty { opacity: .35; }
   #cardsHud span.cooling { opacity: .55; }
+  #relicsHud { position: absolute; top: 92px; left: 28px; display: flex; gap: 5px; flex-wrap: wrap; max-width: 46vw; }
+  #relicsHud span { font-size: 12px; letter-spacing: .06em; padding: 3px 8px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.26); border-radius: 3px; }
   #bossbar { position: absolute; top: 104px; left: 50%; transform: translateX(-50%); width: 360px; opacity: 0; transition: opacity .3s; }
   #bossbar.show { opacity: 1; }
   #bossname { font-size: 12px; letter-spacing: .25em; color: #ff6b6b; text-align: center; margin-bottom: 4px; }
@@ -364,6 +366,7 @@
   .shop-sec-head span { font-size: 12px; opacity: .55; }
   .shop-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 9px 12px;
     background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09); }
+  .shop-item.syn-on { border-color: rgba(201,166,255,.55); background: rgba(201,166,255,.08); }
   .shop-item .nm { font-weight: 600; font-size: 13.5px; }
   .shop-item .ds { font-size: 11.5px; opacity: .66; }
   .pips { display: flex; gap: 3px; margin-top: 3px; }
@@ -416,6 +419,7 @@
   <div id="mute" class="hidden">静音 · N</div>
   <div id="streak"></div>
   <div id="cardsHud"></div>
+  <div id="relicsHud"></div>
   <button id="fsBtn" title="全屏（快捷键 Q）">全屏</button>
   <canvas id="minimap" width="320" height="320"></canvas>
   <div id="tutHint"></div>
@@ -1914,8 +1918,16 @@ function explodeBarrel(b) {
   rebuildFlow(focusPos().x, focusPos().z);
 }
 // 范围伤害：敌人按距离衰减（最低保留 40% 高额保底伤 + 爆炸冲击波与击退踉跄），玩家靠近也吃伤害，并引爆附近红桶
-function explodeAt(x, y, z, R, dmg, playerDmg) {
+function explodeAt(x, y, z, R, dmg, playerDmg, fromPlayer) {
   spawnExplosion(x, y, z);
+  if (fromPlayer && hasSyn('烈火风暴')) {          // 烈火风暴（燃烧弹雨卡+火箭筒）：爆炸留下小燃烧区
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending }));
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(x, groundHeightAt(x, z) + 0.05, z);
+    scene.add(patch);
+    napalmPatches.push({ x: x, z: z, r: 2.4, life: 2.5, mesh: patch, dmgMul: infernoMul() });
+  }
+  const pd = playerDmg, fd = dmg * (fromPlayer ? infernoMul() : 1);   // 余烬符文只增幅玩家的爆炸
   // 可见火焰冲击波环（纯视觉特效 hit:true，让红桶/火箭爆炸范围一目了然）
   if (typeof SHOCK_GEO !== 'undefined' && typeof shockwaves !== 'undefined') {
     const smat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
@@ -1926,13 +1938,13 @@ function explodeAt(x, y, z, R, dmg, playerDmg) {
     shockwaves.push({ mesh: sm, x: x, y: y, z: z, r: 0.7, maxR: R, hit: true });
   }
   const dP = Math.hypot(player.pos.x - x, player.pos.z - z);
-  if (dP < R && player.alive) damagePlayer(playerDmg * Math.max(0.3, 1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z), 'blast');
+  if (dP < R && player.alive) damagePlayer(pd * Math.max(0.3, 1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z), 'blast');
   enemies.slice().forEach(function (e) {
     if (e.dead) return;
     const d = Math.hypot(e.pos.x - x, e.pos.z - z);
     if (d >= R) return;
     const falloff = Math.max(0.40, 1 - (d / R) * 0.65);
-    const amount = dmg * falloff;
+    const amount = fd * falloff;
     const killed = damageEnemy(e, amount, false);
     if (!killed) {
       e.stagger = Math.min(1, (e.stagger || 0) + 0.85);
@@ -4858,9 +4870,9 @@ function shoot() {
 
   if (cards.active.ammo <= 0) slot.mag--;           // 弹匣无限卡：不耗弹
   triggerArcherDodge();
-  weapon.nextShot = now + 60 / (W.rpm * (W.gatling ? (0.25 + 0.75 * weapon.spin) : 1));   // 加特林要预热
+  weapon.nextShot = now + 60 / (W.rpm * (W.gatling ? (0.25 + 0.75 * weapon.spin) : 1) * (hasSyn('暗影连射') ? 1.15 : 1));   // 加特林要预热；暗影连射射速 +15%
   revealPlayer();                     // 枪声会暴露你
-  if (cards.active.cloak > 0) cards.active.cloak = 0;   // 开枪取消隐身
+  if (cards.active.cloak > 0 && !hasSyn('暗影连射')) cards.active.cloak = 0;   // 开枪取消隐身（暗影连射协同例外）
   weapon.lastShot = now;
   shotsFired++;
 
@@ -4895,6 +4907,13 @@ function shoot() {
       if (ud && ud.enemy && !ud.enemy.dead) {
         let dmg = W.damage * (ud.head ? W.headshotMul : ud.mul);
         dmg *= 1 - enemyArmor() * (1 - playerPen());      // 敌人护甲按剩余比例减伤，破甲抵消护甲
+        // 猎手刻印（符文）：每层 +6% 暴击率，暴击 ×2（逐弹丸独立判定，飘金色数字）
+        let crit = false;
+        if (relicCount('crit') > 0 && Math.random() < relicCount('crit') * 0.06) { dmg *= 2; crit = true; }
+        // 超载脉冲（EMP卡+磁轨炮）：充能窗口内必定暴击
+        if (empChargeT > 0 && curW === 6) { dmg *= 2; crit = true; }
+        // 泥泞凝滞（时缓卡+霰弹枪）：时缓期间每颗弹丸伤害 +30%
+        if (hasSyn('泥泞凝滞') && cards.active.slow > 0 && curW === 1) dmg *= 1.3;
         // 盾兵：从它正面打过来的伤害只剩 12%，绕到侧面或背后才打得动
         if (ud.enemy.type === 'shield') {
           const ex = ud.enemy.pos.x - origin.x, ez = ud.enemy.pos.z - origin.z;
@@ -4906,12 +4925,30 @@ function shoot() {
         if (W.falloff > 0 && h.distance > W.falloff) {
           dmg *= Math.max(0.3, 1 - (h.distance - W.falloff) / (W.range - W.falloff));
         }
-        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone(), fuelDmg: 0 };
+        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone(), fuelDmg: 0, crit: false };
         t.dmg += dmg;
         if (ud.fuel) t.fuelDmg += dmg;      // 打中背后的油罐
         t.head = t.head || !!ud.head;
+        t.crit = t.crit || crit;
         tally.set(ud.enemy, t);
-        spawnImpact(h.point, null, ud.enemy.type === 'gunner' ? 0xffb347 : 0xff7a4a, 3);
+        spawnImpact(h.point, null, crit ? 0xffd24d : (ud.enemy.type === 'gunner' ? 0xffb347 : 0xff7a4a), 3);
+        // 弹射晶片（符文）：命中后 14% ×层数 概率弹向 8 米内另一个敌人，弹 60% 伤害（弹射链最多 2 跳）
+        if (relicCount('ricochet') > 0 && Math.random() < relicCount('ricochet') * 0.14) {
+          let best = null, bestD = 8;
+          for (let j = 0; j < enemies.length; j++) {
+            const o = enemies[j];
+            if (o.dead || o === ud.enemy) continue;
+            const dd = o.pos.distanceTo(h.point);
+            if (dd < bestD) { bestD = dd; best = o; }
+          }
+          if (best) {
+            const rd = W.damage * 0.6;
+            const rk = damageEnemy(best, rd, false);
+            spawnDamageNumber(best.pos.clone().setY(best.pos.y + 1.6), rd, rk ? 'kill' : '');
+            addTracer(h.point.clone(), best.pos.clone().setY(best.pos.y + 1.2));
+            if (rk) SFX.kill();
+          }
+        }
       } else {
         // 打不同材质反馈不同：地面扬尘、墙面火花、铁桶火星
         const ny = h.face ? Math.abs(h.face.normal.y) : 0;
@@ -4927,7 +4964,7 @@ function shoot() {
   if (W.explosive) {
     // 火箭筒：不看单体命中，落点炸一片，靠近自己也会被炸到
     const px = lastShotPoint.x, py = lastShotPoint.y, pz = lastShotPoint.z;
-    explodeAt(px, py, pz, W.explosive.radius, W.explosive.damage, W.explosive.playerDamage);
+    explodeAt(px, py, pz, W.explosive.radius, W.explosive.damage, W.explosive.playerDamage, true);
     shotsHit++;
     showHitmarker('hit');
     addTrauma(0.5);
@@ -4963,18 +5000,28 @@ function shoot() {
     if (anyKill) SFX.kill();
   } else if (tally.size) {
     shotsHit++;
-    let anyKill = false, anyHead = false;
+    let anyKill = false, anyHead = false, killN = 0;
     tally.forEach(function (t, enemy) {
       let killed = damageEnemy(enemy, t.dmg, t.head);
+      if (killed) killN++;
       // 油罐被打爆：喷火兵被自己的油炸死
       if (t.fuelDmg > 0 && !enemy.dead && enemy.type === 'flamer') {
         enemy.fuelHp -= t.fuelDmg;
         if (enemy.fuelHp <= 0) { enemy.detonate = true; killed = damageEnemy(enemy, 1e9, false) || killed; }
       }
-      spawnDamageNumber(t.point, t.dmg, killed ? 'kill' : (t.head ? 'head' : ''));
+      spawnDamageNumber(t.point, t.dmg, killed ? 'kill' : (t.crit ? 'head' : (t.head ? 'head' : '')));
       anyKill = anyKill || killed;
       anyHead = anyHead || t.head;
     });
+    // 腥味狂欢（吸血卡+霰弹枪）：一枪击杀 2 个以上时每个额外回 2 血
+    if (killN >= 2 && hasSyn('腥味狂欢') && player.alive) {
+      const healed = Math.min(killN * 2, P.maxHealth - player.health);
+      if (healed > 0.5) {
+        player.health = Math.min(P.maxHealth, player.health + killN * 2);
+        spawnDamageNumber(player.pos.clone().setY(player.pos.y + 1.9), '+' + Math.round(healed), 'heal');
+        hpHealFlashT = 0.5;
+      }
+    }
     showHitmarker(anyKill ? 'kill' : (anyHead ? 'head' : 'hit'));
     if (anyKill) SFX.kill(); else if (anyHead) SFX.headshot(curW); else SFX.hit(curW);
   }
@@ -5032,6 +5079,17 @@ function damageEnemy(enemy, dmg, headshot) {
   kills++;
   addSurvExp(headshot ? 2 : 1);
   streak.n = Math.min(10, streak.n + 1); streak.t = now; updateStreakHud();
+  // 血契石（符文）：每层击杀回 2 血（飘绿字，同一套反馈）
+  if (relicCount('leechRune') > 0 && player.alive) {
+    const healed = Math.min(2 * relicCount('leechRune'), P.maxHealth - player.health);
+    if (healed > 0.5) {
+      player.health = Math.min(P.maxHealth, player.health + 2 * relicCount('leechRune'));
+      spawnDamageNumber(player.pos.clone().setY(player.pos.y + 1.9), '+' + Math.round(healed), 'heal');
+      hpHealFlashT = 0.4;
+    }
+  }
+  tryChainLightning(enemy);                        // 连锁符文：击杀引雷，9 米内跃迁
+  // 腥味狂欢（吸血卡+霰弹枪）：多杀的额外回血在 shoot() 的霰弹多杀分支里结算
   const T = CFG[enemy.type] || {};
   const base = T.score || E.score;
   score += base + (headshot ? E.headshotBonus : 0);
@@ -5340,7 +5398,13 @@ const PK = {
   hubGeo: new THREE.CylinderGeometry(0.065, 0.065, 0.09, 14),
   hubMat: emissive(0x3a2800, 0xffd24d, 1.8, 0.3, 0.3),
 };
-const PK_RING = { ammo: 0xffb020, health: 0x3dff6a, armor: 0x7fc8ff, part: 0xffd24d, gun: 0xffffff, chest: 0xffd24d, can: 0x7bdc6a };
+const PK_RING = { ammo: 0xffb020, health: 0x3dff6a, armor: 0x7fc8ff, part: 0xffd24d, gun: 0xffffff, chest: 0xffd24d, can: 0x7bdc6a, relic: 0xffd24d };
+
+function spawnRelicPickup(relicId, pos) {
+  const p = spawnPickup('relic', pos, 0, relicId);
+  p.relicId = relicId;
+  return p;
+}
 
 function hasGunPickupOnGround(gunIdx) {
   return pickups.some(function (p) { return p.kind === 'gun' && p.gun === gunIdx; });
@@ -5369,7 +5433,7 @@ function findDropSpot(pos) {
   return { x: x, y: 0, z: z };
 }
 
-function spawnPickup(kind, pos, gunIdx) {
+function spawnPickup(kind, pos, gunIdx, relicId) {
   const g = new THREE.Group();
   const spot = kind === 'chest'
     ? { x: pos.x, y: groundHeightAt(pos.x, pos.z), z: pos.z }
@@ -5424,6 +5488,19 @@ function spawnPickup(kind, pos, gunIdx) {
     const lid = new THREE.Mesh(PK.chestLid, PK.chestDark); lid.position.y = 0.27; body.add(lid);
     body.add(new THREE.Mesh(PK.chestLock, PK.hubMat));
     body.position.y = 0.2;
+  } else if (kind === 'relic') {
+    // 符文：悬浮旋转的八面体宝石，颜色随符文种类，竖一道细光柱
+    if (!PK.relicGeo) {
+      PK.relicGeo = new THREE.OctahedronGeometry(0.22, 0);
+      PK.relicBeamGeo = new THREE.CylinderGeometry(0.14, 0.14, 8, 10, 1, true);
+    }
+    const rc = RELIC_DEFS[relicId] ? new THREE.Color(RELIC_DEFS[relicId].color) : new THREE.Color(0xffd24d);
+    const rMat = new THREE.MeshStandardMaterial({ color: rc, roughness: 0.25, metalness: 0.4, emissive: rc, emissiveIntensity: 0.7 });
+    body.add(new THREE.Mesh(PK.relicGeo, rMat));
+    body.position.y = 0.45;
+    beam = new THREE.Mesh(PK.relicBeamGeo, new THREE.MeshBasicMaterial({ color: rc, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    beam.position.y = 4;
+    g.add(beam);
   } else if (kind === 'can') {
     // 工具罐：橙色小罐、绿灯，顶上一道细细的绿光柱
     if (!PK.canGeo) {
@@ -5468,7 +5545,7 @@ function spawnPickup(kind, pos, gunIdx) {
   }
   scene.add(g);
   pickups.push({
-    kind: kind, gun: gunIdx || 0, group: g, body: body, ring: ring, beam: beam,
+    kind: kind, gun: gunIdx || 0, relicId: null, group: g, body: body, ring: ring, beam: beam,
     t: 0, phase: Math.random() * 6, carried: false, noticeCd: 0,
     targetY: spot.y, vy: 0, bounced: false, landed: kind !== 'chest' && startY <= spot.y + 0.05,
   });
@@ -5529,11 +5606,16 @@ function cannotText(kind) {
   if (kind === 'can') return '道具栏已满，先按 F 或 G 用掉一个';
   return '';
 }
-const PK_NOTICE = { armor: '#9fc8ff', part: '#ffd24d', health: '#7bdc6a', ammo: '#ffc14d', gun: '#ffffff', chest: '#ffd24d', can: '#7bdc6a' };
+const PK_NOTICE = { armor: '#9fc8ff', part: '#ffd24d', health: '#7bdc6a', ammo: '#ffc14d', gun: '#ffffff', chest: '#ffd24d', can: '#7bdc6a', relic: '#ffd24d' };
 
 // 生效并返回提示文字；用不上返回 null（原因由 cannotText 给）
 function usePickup(p) {
   const D = CFG.drops;
+  if (p.kind === 'relic') {
+    gainRelic(p.relicId);
+    spawnDeathBurst(p.group.position.clone().setY(0.8), new THREE.Color(RELIC_DEFS[p.relicId].color).getHex());
+    return RELIC_DEFS[p.relicId].name + ' ×' + relicCount(p.relicId);
+  }
   if (p.kind === 'armor') {
     if (!canUsePickup('armor')) return null;
     const before = player.armor;
@@ -5610,7 +5692,13 @@ function usePickup(p) {
       else bonus = '+' + Math.round(player.health - before) + ' 生命';
     }
     if (!bonus) {
-      if (slot.parts < D.partMax) { slot.parts++; bonus = slot.def.short + '零件 伤害 +4%'; }
+      // 符文掉落：第 10 波起 60% 出一枚随机符文（同名堆叠），40% 维持原来的零件/金币
+      if (waveIndex >= 10 && Math.random() < 0.6) {
+        const pool = Object.keys(RELIC_DEFS);
+        const rid = pool[Math.floor(Math.random() * pool.length)];
+        gainRelic(rid);
+        bonus = '符文「' + RELIC_DEFS[rid].name + '」×' + relicCount(rid);
+      } else if (slot.parts < D.partMax) { slot.parts++; bonus = slot.def.short + '零件 伤害 +4%'; }
       else { coins += 20; bonus = '+20 ◆'; }
     }
     chestPending = false;
@@ -6417,6 +6505,49 @@ player.items = [null, null];
 const swampZones = [];
 let swampGroup = null;
 
+// ── 符文（可堆叠小件）：Boss 战利品与清波宝箱随机掉落，同名自动堆叠 ──
+// 设计参考 Risk of Rain：单件很弱、叠起来质变，乐趣在滚雪球；配合武器×卡片协同对构筑流派
+const RELIC_DEFS = {
+  crit:     { name: '猎手刻印', desc: '所有枪支暴击率 +6%（暴击伤害 ×2），可叠叠加', color: '#ffd24d' },
+  ricochet: { name: '弹射晶片', desc: '命中的子弹有 14% 概率弹向 8 米内另一个敌人（弹 60% 伤害），可叠叠加', color: '#7fd8ff' },
+  leechRune:{ name: '血契石',   desc: '击杀回 2 生命，可叠叠加', color: '#ff7a8a' },
+  aegisRune:{ name: '御甲片',   desc: '脱战 4 秒后护甲每秒回复 +1.5，可叠叠加', color: '#9fc8ff' },
+  chain:    { name: '连锁符文', desc: '击杀后闪电在 9 米内敌人间跃迁 1 次（40 伤害），可叠叠加次数，间隔 2 秒', color: '#b48aff' },
+  inferno:  { name: '余烬符文', desc: '你的爆炸与燃烧伤害 +25%，可叠叠加（乘法）', color: '#ff8a3d' },
+};
+const relics = {};                                   // id → 堆叠数，重开一局清零
+function relicCount(id) { return relics[id] || 0; }
+function gainRelic(id) {
+  relics[id] = relicCount(id) + 1;
+  const d = RELIC_DEFS[id];
+  SFX.chime();
+  notice('符文「' + d.name + '」×' + relics[id] + ' · ' + d.desc, d.color);
+  renderRelics();
+}
+function renderRelics() {
+  const ids = Object.keys(relics).filter(function (id) { return relics[id] > 0; });
+  el.relicsHud.innerHTML = '';
+  ids.forEach(function (id) {
+    const d = RELIC_DEFS[id];
+    const s = document.createElement('span');
+    s.textContent = d.name + ' ×' + relics[id];
+    s.style.borderColor = d.color; s.style.color = d.color;
+    s.title = d.desc;
+    el.relicsHud.appendChild(s);
+  });
+}
+// 武器×卡片协同对：拿着特定组合就生效，弹卡时和商店里都会提示
+const CARD_SYNERGIES = [
+  { card: 'slow',   gun: 1, name: '泥泞凝滞', desc: '时缓卡 + 霰弹枪：时缓期间你的霰弹每颗弹丸伤害 +30%（近战距内收割）', color: '#2fd4b0' },
+  { card: 'leech',  gun: 1, name: '腥味狂欢', desc: '吸血卡 + 霰弹枪：霰弹一枪击杀 2 个以上敌人时，每个额外回 2 血', color: '#ff7a8a' },
+  { card: 'cloak',  gun: 2, name: '暗影连射', desc: '隐身卡 + 冲锋枪：隐身期间开枪不再取消隐身，射速 +15%', color: '#2fd4b0' },
+  { card: 'emp',    gun: 6, name: '超载脉冲', desc: 'EMP 卡 + 磁轨炮：EMP 后 4 秒内磁轨炮必定暴击', color: '#4dd0ff' },
+  { card: 'napalm', gun: 5, name: '烈火风暴', desc: '燃烧弹雨 + 火箭筒：你的爆炸都留下 2.5 秒小燃烧区', color: '#ff8a3d' },
+  { card: 'shield', gun: 4, name: '移动碉堡', desc: '护盾卡 + 加特林：取消脱战要求——任何时候都在回甲，速率翻倍', color: '#ff5a4a' },
+];
+function synName(id) { return CARD_SYNERGIES.find(function (x) { return x.name === id; }); }
+function hasSyn(id) { const s = synName(id); return !!s && cardHas(s.card) && curW === s.gun; }
+
 // 敌人护甲：第 5 波起每波 +2.5%，最高 35%；破甲按比例抵消护甲
 function enemyArmor() { return Math.max(0, Math.min(0.35, (waveIndex - (CFG.modes.armorWave - 1)) * 0.0238)); }
 function playerPen() {
@@ -6493,37 +6624,157 @@ function spawnCanisters(n) {
   }
 }
 
-// 沼泽：七片随机泥洼，里面的人（玩家和地面上的敌人）减速 12%；涉水靴免疫
+// 沼泽重构：不再是一撒一把的小圆点，而是五片带芦苇和岩石的大湖区（半径 8.5～13 米），
+// 间距拉开保证有干地走廊；泥里的人（玩家和地面上的敌人）减速 12%，涉水靴免疫。
+// 芦苇不挡弹不挡路（无碰撞）；岩石是实体掩体，摆位避开寻路格；车场和集装箱堆场是常驻地标。
 const SWAMP_MAT = new THREE.MeshStandardMaterial({ color: 0x3f4d2c, roughness: 0.22, metalness: 0.15, transparent: true, opacity: 0.88 });
 const SWAMP_RIM_MAT = new THREE.MeshStandardMaterial({ color: 0x5f6e3a, roughness: 0.5, metalness: 0.05, transparent: true, opacity: 0.6 });
+const REED_TEX = canvasTex(64, 128, function (g, w, h) {
+  g.clearRect(0, 0, w, h);
+  for (let i = 0; i < 14; i++) {
+    const x = 6 + Math.random() * (w - 12);
+    const top = 4 + Math.random() * 18;
+    g.strokeStyle = ['#7a8f4a', '#5f7a38', '#8fa05a', '#4c6430'][i % 4];
+    g.lineWidth = 1.6 + Math.random() * 1.4;
+    g.beginPath(); g.moveTo(x, h); g.quadraticCurveTo(x + (Math.random() - 0.5) * 18, h * 0.55, x + (Math.random() - 0.5) * 26, top); g.stroke();
+    if (Math.random() < 0.55) { g.fillStyle = '#c9b46a'; g.beginPath(); g.ellipse(x + (Math.random() - 0.5) * 22, top + 3, 2.1, 5.5, 0, 0, Math.PI * 2); g.fill(); }
+  }
+});
+function addReedsAt(x, z, scale, rot) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.8), new THREE.MeshBasicMaterial({ map: REED_TEX, transparent: true, alphaTest: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+  m.position.set(x, 0.85 * scale, z);
+  m.scale.setScalar(scale);
+  m.rotation.y = rot;
+  m.castShadow = false; m.receiveShadow = false;
+  swampGroup.add(m);
+  const m2 = m.clone(); m2.rotation.y = rot + Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1); m2.position.y = 0.78 * scale;
+  swampGroup.add(m2);
+}
+function addRockAt(x, z, s) {
+  const geo = new THREE.IcosahedronGeometry(s, 0);
+  const posAttr = geo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) posAttr.setXYZ(i, posAttr.getX(i) * (0.82 + Math.random() * 0.36), posAttr.getY(i) * (0.55 + Math.random() * 0.3), posAttr.getZ(i) * (0.82 + Math.random() * 0.36));
+  geo.computeVertexNormals();
+  const rock = new THREE.Mesh(geo, std(0x8b9094, 0.94, 0.04));
+  rock.position.set(x, s * 0.3, z);
+  rock.rotation.y = Math.random() * Math.PI * 2;
+  rock.castShadow = true; rock.receiveShadow = true;
+  swampGroup.add(rock);
+  const rockBox = new THREE.Box3().setFromObject(rock);
+  colliders.push(rockBox); worldMeshes.push(rock);        // 实体掩体：挡弹、挡寻路
+  swampColliders.push(rockBox); swampWorldMeshes.push(rock);   // 记住自己加的，泥地消失时一并拔掉
+}
 function buildSwamp() {
   swampZones.length = 0;
   if (swampGroup) scene.remove(swampGroup);
   swampGroup = new THREE.Group();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     let pos = null;
-    for (let t = 0; t < 40 && !pos; t++) {
-      const c = new THREE.Vector3((Math.random() * 2 - 1) * (ARENA - 7), 0, (Math.random() * 2 - 1) * (ARENA - 7));
-      if (isBlocked(c, 3.4)) continue;
-      if (swampZones.some(function (z) { return Math.hypot(z.x - c.x, z.z - c.z) < z.r + 5; })) continue;
+    for (let t = 0; t < 60 && !pos; t++) {
+      const c = new THREE.Vector3((Math.random() * 2 - 1) * (ARENA - 12), 0, (Math.random() * 2 - 1) * (ARENA - 12));
+      if (Math.hypot(c.x - SPAWN_POINT.x, c.z - SPAWN_POINT.z) < 14) continue;           // 出生点不在泥里
+      if (isBlocked(c, 8)) continue;
+      if (swampZones.some(function (z) { return Math.hypot(z.x - c.x, z.z - c.z) < z.r + 24; })) continue;   // 间距拉大，留干地走廊
       pos = c;
     }
     if (!pos) continue;
-    const r = 4.5 + Math.random() * 2.5;
+    const r = 8.5 + Math.random() * 4.5;
     swampZones.push({ x: pos.x, z: pos.z, r: r });
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 36), SWAMP_MAT);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48), SWAMP_MAT);
     m.rotation.x = -Math.PI / 2; m.position.set(pos.x, 0.02, pos.z); m.receiveShadow = true;
     swampGroup.add(m);
-    const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.9, 36), SWAMP_RIM_MAT);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(r, r + 1.6, 48), SWAMP_RIM_MAT);
     rim.rotation.x = -Math.PI / 2; rim.position.set(pos.x, 0.015, pos.z);
     swampGroup.add(rim);
+    // 芦苇丛：滩涂边多、中心也有，一大片 14～20 丛
+    const reeds = 14 + Math.floor(Math.random() * 7);
+    for (let k = 0; k < reeds; k++) {
+      const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * (r + 1.2);
+      const rx = pos.x + Math.cos(a) * rr, rz = pos.z + Math.sin(a) * rr;
+      if (Math.abs(rx) > ARENA - 1 || Math.abs(rz) > ARENA - 1) continue;
+      addReedsAt(rx, rz, 0.7 + Math.random() * 0.9, Math.random() * Math.PI * 2);
+    }
+    // 岩石：2～3 块，避开门路格和泥中心，摆完重建寻路
+    const rocks = 2 + Math.floor(Math.random() * 2);
+    let placedRocks = 0;
+    for (let k = 0; k < 12 && placedRocks < rocks; k++) {
+      const a = Math.random() * Math.PI * 2, rr = r * (0.35 + Math.random() * 0.75);
+      const rx = pos.x + Math.cos(a) * rr, rz = pos.z + Math.sin(a) * rr;
+      if (Math.abs(rx) > ARENA - 2 || Math.abs(rz) > ARENA - 2 || isBlocked(new THREE.Vector3(rx, 0, rz), 1.2)) continue;
+      const ci = navCellAt(rx, rz);
+      if (ci >= 0 && !NAV.walk[ci]) continue;
+      addRockAt(rx, rz, 0.55 + Math.random() * 0.45);
+      placedRocks++;
+    }
   }
+  // 常驻地标：车场与集装箱堆场（开局就建好，随分区一道让地图有辨识度；摆完重建一次寻路）
+  buildLandmarks();
   scene.add(swampGroup);
+  buildNav();
   ground.material.color.setHex(0xb4bfa4);      // 整体泛潮
 }
+let landmarksBuilt = false;
+const landmarks = { lights: [] };
+function navCellAt(x, z) {
+  const ix = Math.floor((x + ARENA) / NAV.cell), iz = Math.floor((z + ARENA) / NAV.cell);
+  if (ix < 0 || ix >= NAV.w || iz < 0 || iz >= NAV.h) return -1;
+  return cellIndex(ix, iz);
+}
+function buildLandmarks() {
+  if (landmarksBuilt) return;
+  landmarksBuilt = true;
+  // 车场（东象限）：两辆废弃卡车，朝向随机，油漆擦旧
+  function truck(x, z, rot, cabColor) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
+    const cabM = std(cabColor, 0.62, 0.25);
+    const bedM = std(0x6e7378, 0.8, 0.3);
+    const wheelM = std(0x17181a, 0.95, 0.0);
+    const bed = new THREE.Mesh(roundedBoxGeo(2.6, 1.05, 5.6, 0.12), bedM); bed.position.set(0, 1.05, -0.7); bed.castShadow = true; bed.receiveShadow = true; g.add(bed);
+    const cab = new THREE.Mesh(roundedBoxGeo(2.5, 1.6, 2.1, 0.16), cabM); cab.position.set(0, 1.35, 2.6); cab.castShadow = true; cab.receiveShadow = true; g.add(cab);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.6, 0.08), std(0x1a3038, 0.15, 0.6)); glass.position.set(0, 1.85, 3.6); g.add(glass);
+    [[-1.15, -1.9], [1.15, -1.9], [-1.15, 1.5], [1.15, 1.5], [-1.15, 3.0], [1.15, 3.0]].forEach(function (p) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.36, 12), wheelM);
+      w.rotation.z = Math.PI / 2; w.position.set(p[0], 0.52, p[1]); w.castShadow = true; g.add(w);
+    });
+    scene.add(g);
+    colliders.push(new THREE.Box3().setFromObject(g)); worldMeshes.push(bed); worldMeshes.push(cab);
+  }
+  truck(20.5, -8.0, 0.5, 0x7a4a3a);
+  truck(26.0, 12.0, 2.2, 0x4a6a5a);
+  // 警车（车场一角）：蓝漆白顶 + 车顶灯条，灯条随雷雨/战斗闪
+  const cop = new THREE.Group(); cop.position.set(14.0, 0, 18.0); cop.rotation.y = 1.1;
+  const copBody = new THREE.Mesh(roundedBoxGeo(2.1, 0.72, 4.6, 0.14), std(0x2e4a6e, 0.5, 0.45)); copBody.position.set(0, 0.62, 0); copBody.castShadow = true; copBody.receiveShadow = true; cop.add(copBody);
+  const copCab = new THREE.Mesh(roundedBoxGeo(1.9, 0.62, 2.0, 0.12), std(0xd8dde2, 0.5, 0.4)); copCab.position.set(0, 1.22, 0.4); copCab.castShadow = true; cop.add(copCab);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.34), std(0x22242a, 0.4, 0.3)); bar.position.set(0, 1.62, 0.4); cop.add(bar);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.26), new THREE.MeshStandardMaterial({ color: 0x3a4a6e, emissive: 0x4a6ec4, emissiveIntensity: 0.0 })); led.position.set(0, 1.72, 0.4); cop.add(led);
+  [[-0.95, -1.55], [0.95, -1.55], [-0.95, 1.55], [0.95, 1.55]].forEach(function (p) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12), std(0x17181a, 0.95, 0));
+    w.rotation.z = Math.PI / 2; w.position.set(p[0], 0.4, p[1]); cop.add(w);
+  });
+  scene.add(cop);
+  colliders.push(new THREE.Box3().setFromObject(cop)); worldMeshes.push(copBody); worldMeshes.push(copCab);
+  landmarks.lights.push(led);
+  // 集装箱堆场（西象限）：三堆高堆，颜色从锈红到蓝绿，几堆叠两层
+  [[-30.0, -14.0, 0.35, 0xb45a3a, 1], [-30.5, 2.0, 2.6, 0x3a6e5a, 2], [-16.0, 26.0, 1.2, 0x3a5a8e, 1]].forEach(function (d) {
+    const cx = d[0], cz = d[1], rot = d[2], col = d[3], layers = d[4];
+    const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = rot;
+    for (let L = 0; L < layers; L++) {
+      const box = new THREE.Mesh(roundedBoxGeo(2.5, 2.55, 6.0, 0.1), std(col, 0.72, 0.22));
+      box.position.set((L % 2) * 0.25, 1.28 + L * 2.55, 0);
+      box.castShadow = true; box.receiveShadow = true; g.add(box);
+      worldMeshes.push(box);
+    }
+    scene.add(g);
+    colliders.push(new THREE.Box3().setFromObject(g));
+  });
+  buildNav();                                     // 地标掩体进了 colliders，重算一次寻路格
+}
+const swampColliders = [], swampWorldMeshes = [];         // 沼泽岩石加进碰撞/射线的引用，撤退时拔掉
 function removeSwamp() {
   if (swampGroup) scene.remove(swampGroup);
   swampGroup = null; swampZones.length = 0;
+  swampColliders.splice(0).forEach(function (b) { const i = colliders.indexOf(b); if (i >= 0) colliders.splice(i, 1); });
+  swampWorldMeshes.splice(0).forEach(function (m) { const i = worldMeshes.indexOf(m); if (i >= 0) worldMeshes.splice(i, 1); });
   ground.material.color.setHex(modes.ice ? 0xcfe4f2 : 0xffffff);
 }
 function applyIceLook() { if (modes.ice) ground.material.color.setHex(0xcfe4f2); }   // 结冰泛蓝，即使同时有沼泽
@@ -6635,6 +6886,11 @@ function stormTarget() {
     const a = Math.random() * 6.283, r = Math.random() * 2.0;      // 就落在你脚下附近，逼你走开
     return clampStorm(new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r));
   }
+  // 雷爱打湿地：你站在湖里又没避雷针时，60% 的天雷直接朝你劈（沼泽阶段与雷雨阶段同场的取舍）
+  if (!safe && modes.swamp && inSwamp(player.pos.x, player.pos.z) && Math.random() < 0.6) {
+    const a = Math.random() * 6.283, r = Math.random() * 1.6;
+    return clampStorm(new THREE.Vector3(player.pos.x + Math.cos(a) * r, 0, player.pos.z + Math.sin(a) * r));
+  }
   // 否则劈敌人（没敌人就随机远处的空地）
   if (enemies.length) {
     const e = enemies[Math.floor(Math.random() * enemies.length)];
@@ -6743,8 +6999,9 @@ function checkModes() {
   }
   if (!modes.night && waveIndex >= CFG.modes.nightWave) {
     modes.night = true;
+    buildNightZones();
     banner('夜战开始', '#4dd0ff');
-    notice('视野受限 · 工具罐里有夜视护目镜，商店有永久夜视仪', '#7bdc6a');
+    notice('视野受限 · 蓝灯工场和集装灯区比野外亮，被打就往灯下退 · 工具罐里有夜视护目镜，商店有永久夜视仪', '#7bdc6a');
   }
   if (!modes.heat && waveIndex >= CFG.modes.heatWave) {
     modes.heat = true;
@@ -6768,8 +7025,42 @@ function checkModes() {
     modes.swamp = true;
     buildSwamp();
     banner('沼泽', '#d8c27a');
-    notice('泥地减速 12% · 工具罐里有涉水靴，商店有永久涉水靴', '#d8c27a');
+    notice('五片湖区泥地减速 12% · 雷雨天站湖里会被天雷追着劈 · 工具罐里有涉水靴，商店有永久涉水靴', '#d8c27a');
   }
+}
+
+// 夜战分区：蓝灯工场（东侧车场一带）与集装灯区（西侧堆场一带）各竖两根灯杆，
+// 夜战时灯亮，灯下 9 米内地面明显更亮；白天灯灭不显眼。只建一次
+let nightZonesBuilt = false;
+const nightLamps = [];
+function buildNightZones() {
+  if (nightZonesBuilt) return;
+  nightZonesBuilt = true;
+  [[18.5, -4.5], [24.5, 15.5], [-28.5, -10.5], [-18.5, 23.0]].forEach(function (p) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 5.2, 8), std(0x3a4048, 0.7, 0.4));
+    pole.position.set(p[0], 2.6, p[1]); pole.castShadow = true;
+    scene.add(pole);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.5), std(0x22262c, 0.5, 0.5));
+    head.position.set(p[0], 5.25, p[1]); scene.add(head);
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.34), new THREE.MeshStandardMaterial({ color: 0x22262c, emissive: 0x9fd0ff, emissiveIntensity: 0 }));
+    bulb.position.set(p[0], 5.14, p[1]); scene.add(bulb);
+    const glow = new THREE.PointLight(0x9fd0ff, 0, 22, 1.6);
+    glow.position.set(p[0], 5.0, p[1]); scene.add(glow);
+    const ring = new THREE.Mesh(new THREE.CircleGeometry(9, 36), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(p[0], 0.045, p[1]); scene.add(ring);
+    const box = new THREE.Box3().setFromObject(pole);
+    colliders.push(box); worldMeshes.push(pole);
+    nightLamps.push({ bulb: bulb, glow: glow, ring: ring });
+  });
+  buildNav();                                     // 灯杆是细柱但也进了碰撞，重算寻路
+}
+function updateNightZones() {
+  const on = modes.night ? 1 : 0;
+  nightLamps.forEach(function (l) {
+    l.bulb.material.emissiveIntensity = on ? 2.2 : 0;
+    l.glow.intensity = on ? 26 : 0;
+    l.ring.material.opacity = on ? 0.07 : 0;
+  });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -6825,6 +7116,7 @@ const el = {
   fireTint: document.getElementById('fireTint'),
   stormFlash: document.getElementById('stormFlash'),
   cardsHud: document.getElementById('cardsHud'),
+  relicsHud: document.getElementById('relicsHud'),
   cardsPanel: document.getElementById('cardsPanel'),
   cardSlots: document.getElementById('cardSlots'),
   cardOpts: document.getElementById('cardOpts'),
@@ -7016,6 +7308,14 @@ function drawMinimap() {
   ctx.moveTo(sp.x - 7, sp.y); ctx.lineTo(sp.x + 7, sp.y);
   ctx.moveTo(sp.x, sp.y - 7); ctx.lineTo(sp.x, sp.y + 7);
   ctx.stroke();
+  // 沼泽湖：泥黄色圆斑（进沼泽雷雨期雷爱打湖里，看得见才躲得开）
+  if (modes.swamp) {
+    ctx.fillStyle = 'rgba(150,140,60,0.4)';
+    swampZones.forEach(function (z) {
+      const p = toScreen(z.x, z.z);
+      ctx.beginPath(); ctx.arc(p.x, p.y, z.r * k, 0, Math.PI * 2); ctx.fill();
+    });
+  }
   // Lv1 猎手直觉：敌人搜索圈（最后目击点 + 搜索半径，黄色虚线）
   if (surv.level >= 1 && alert.t >= 0 && alert.t < 8) {
     const sc = toScreen(alert.pos.x, alert.pos.z);
@@ -7379,6 +7679,12 @@ function buildShopTabs() {
     }
   });
   tabs.push({ id: 'survival', label: '护甲与生存', title: '护甲与生存能力', sub: '提升护甲上限、全伤害减免与脱战修复效率', items: SHOP_SURVIVAL });
+  // 协同页签：已持有的卡片×武器的组合效果一览，配齐了亮色，缺啥写啥
+  tabs.push({
+    id: 'syn', label: '协同', title: '武器 × 卡片协同',
+    sub: '拿着对应的卡片并换上对应的枪就生效，弹卡三选一时也会提示',
+    items: [], syn: true,
+  });
   if (SHOP_ENV.some(function (it) { return !it.show || it.show(); })) {
     tabs.push({ id: 'env', label: '环境专精', title: '永久环境防护装备', sub: '针对夜战、沼泽、高温、雷雨与冰面的永久克制装备', items: SHOP_ENV });
   }
@@ -7470,6 +7776,24 @@ function renderShop() {
     el.shopCols.style.minHeight = '0';
     el.armoryWrap.classList.remove('hidden');
     renderLoadout();
+  } else if (activeTab.syn) {
+    // 协同页签：列出全部协同对，配齐了亮色，缺啥写缺啥
+    el.shopCols.style.minHeight = '';
+    el.armoryWrap.classList.add('hidden');
+    const grid = document.createElement('div');
+    grid.className = 'shop-grid';
+    CARD_SYNERGIES.forEach(function (s) {
+      const hasCard = cardHas(s.card);
+      const hasGun = loadout.indexOf(s.gun) >= 0;
+      const row = document.createElement('div');
+      row.className = 'shop-item' + (hasCard && hasGun ? ' syn-on' : '');
+      const nm = document.createElement('div'); nm.className = 'nm';
+      nm.innerHTML = (hasCard && hasGun ? '✦ ' : '') + s.name + ' <span style="opacity:.65;font-size:12px">' + CFG.cards[s.card].name + ' + ' + arsenal[s.gun].def.short + '</span>';
+      const ds = document.createElement('div'); ds.className = 'ds'; ds.textContent = s.desc + (hasCard && hasGun ? '' : hasCard ? '（缺 ' + arsenal[s.gun].def.short + '：去换装页签装入）' : hasGun ? '（缺 ' + CFG.cards[s.card].name + '：Boss 三选一或宝箱出卡）' : '（两样都没有）');
+      row.append(nm, ds);
+      grid.appendChild(row);
+    });
+    el.shopCols.appendChild(grid);
   } else {
     el.shopCols.style.minHeight = '';
     el.armoryWrap.classList.add('hidden');
@@ -8588,6 +8912,9 @@ function onBossKilled(e) {
     const a = i * 2.1;
     spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
   });
+  // Boss 保底掉一枚随机符文（走过去捡，同名堆叠）
+  const pool = Object.keys(RELIC_DEFS);
+  spawnRelicPickup(pool[Math.floor(Math.random() * pool.length)], pos.clone().add(new THREE.Vector3(2.4, 0, 1.2)));
   // Boss 掉落还没解锁且地上尚无同款箱子的枪（第 10 波是加特林）
   // 先掉"正好这一波解锁"的那把（第 10 波加特林、第 20 波火箭筒），否则掉最早还没解锁的那把
   let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
@@ -8662,6 +8989,7 @@ function cardEffectEMP() {
   addTrauma(0.55);
   SFX.explode(0.5);
   SFX.rail();
+  empChargeT = 4;                                  // 超载脉冲：4 秒内磁轨炮必定暴击
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (e.dead) continue;
@@ -8728,7 +9056,7 @@ function tickNapalm(dt) {
     patch.rotation.x = -Math.PI / 2;
     patch.position.set(n.x, groundHeightAt(n.x, n.z) + 0.05, n.z);
     scene.add(patch);
-    napalmPatches.push({ x: n.x, z: n.z, r: 3, life: 3.5, mesh: patch });
+    napalmPatches.push({ x: n.x, z: n.z, r: 3, life: 3.5, mesh: patch, dmgMul: infernoMul() });
     SFX.explode(Math.max(0.2, 1 - dP / 40));
   }
   for (let i = napalmPatches.length - 1; i >= 0; i--) {
@@ -8739,7 +9067,7 @@ function tickNapalm(dt) {
       const e = enemies[k];
       if (e.dead) continue;
       if (Math.hypot(e.pos.x - pc.x, e.pos.z - pc.z) < pc.r) {
-        e.health -= 9 * dt;
+        e.health -= 9 * dt * pc.dmgMul;
         e.hitFlash = Math.max(e.hitFlash, 0.05);
         if (e.health <= 0) damageEnemy(e, 1, false);
       }
@@ -8752,6 +9080,39 @@ function tickNapalm(dt) {
       pc.mesh.geometry.dispose(); pc.mesh.material.dispose();
       napalmPatches.splice(i, 1);
     }
+  }
+}
+// 余烬符文：你的爆炸与燃烧伤害 +25%（乘法）
+function infernoMul() { return Math.pow(1.25, relicCount('inferno')); }
+// 连锁符文：击杀后闪电在 9 米内敌人间跃迁（层数 = 跃迁次数），间隔 2 秒；超载脉冲窗口内磁轨炮必定暴击
+let chainCd = 0, empChargeT = 0;
+function tickSynergy(dt) {
+  chainCd = Math.max(0, chainCd - dt);
+  empChargeT = Math.max(0, empChargeT - dt);
+  if (landmarks.lights.length) landmarks.lights.forEach(function (l) { l.material.emissiveIntensity = empChargeT > 0 ? 2.2 : 0; });
+}
+function tryChainLightning(sourceEnemy) {
+  const n = relicCount('chain');
+  if (n <= 0 || chainCd > 0) return;
+  chainCd = 2;
+  let from = sourceEnemy;
+  const hitSet = [sourceEnemy];
+  for (let j = 0; j < n; j++) {
+    let best = null, bestD = 9;
+    for (let i = 0; i < enemies.length; i++) {
+      const o = enemies[i];
+      if (o.dead || hitSet.indexOf(o) >= 0) continue;
+      const dd = o.pos.distanceTo(from.pos);
+      if (dd < bestD) { bestD = dd; best = o; }
+    }
+    if (!best) break;
+    const dmg = 40 * infernoMul();
+    const killed = damageEnemy(best, dmg, false);
+    spawnDamageNumber(best.pos.clone().setY(best.pos.y + 1.8), dmg, killed ? 'kill' : '');
+    addTracer(from.pos.clone().setY(from.pos.y + 1.4), best.pos.clone().setY(best.pos.y + 1.4));
+    SFX.rail();
+    hitSet.push(best);
+    from = best;
   }
 }
 function renderCardSlotsChoice() {
@@ -8784,7 +9145,11 @@ function openCardChoice() {
   opts.forEach(function (id) {
     const c = CFG.cards[id];
     const b = document.createElement('button');
-    b.innerHTML = '<b>' + c.name + '</b><span>' + c.desc + '</span>';
+    let html = '<b>' + c.name + '</b><span>' + c.desc + '</span>';
+    // 协同提示：这张卡能与哪把枪组成协同对
+    const syn = CARD_SYNERGIES.find(function (s) { return s.card === id; });
+    if (syn) html += '<em style="display:block;margin-top:6px;color:' + syn.color + ';font-style:normal;font-size:12px">✦ 协同 · ' + syn.name + '：配 ' + arsenal[syn.gun].def.short + (cardHas(id) ? '（已持有该卡）' : '') + '</em>';
+    b.innerHTML = html;
     if (c.rare) b.classList.add('rare');
     b.addEventListener('click', function () { takeCard(id); });
     el.cardOpts.appendChild(b);
@@ -9601,7 +9966,16 @@ function stepGame(dt) {
   }
   el.slowTint.style.opacity = cards.active.slow > 0 ? 1 : 0;
   // 护盾卡：脱战 4 秒后护甲每秒回 4；护甲不超过上限
-  if (state === 'playing' && cardHas('shield') && now - player.lastHitTime > 4 && player.armor < maxArmor()) player.armor = Math.min(maxArmor(), player.armor + 4 * dt);
+  // 回甲：护盾卡脱战 4 秒后每秒回 4；御甲片（符文）每层额外 +1.5/秒（同样要脱战）；
+  // 移动碉堡（护盾卡+加特林）：脱战要求取消，任何时候都回且速率翻倍
+  if (state === 'playing' && player.armor < maxArmor()) {
+    const inCombat = now - player.lastHitTime < 4;
+    const bunker = hasSyn('移动碉堡');
+    let rate = 0;
+    if (cardHas('shield') && (!inCombat || bunker)) rate += bunker ? 8 : 4;
+    if (!inCombat) rate += relicCount('aegisRune') * 1.5;
+    if (rate > 0) player.armor = Math.min(maxArmor(), player.armor + rate * dt);
+  }
   if (player.armor > maxArmor()) player.armor = maxArmor();
   if (state === 'playing') {
     updateShockwaves(dt);
@@ -9677,6 +10051,8 @@ function animate() {
   }
 
   stepGame(dt);
+  updateNightZones();
+  tickSynergy(dt);
   if (tutStep >= 0 && state === 'playing') tutorialTick();
 
   const t0 = performance.now();
@@ -9727,6 +10103,8 @@ function reset() {
   dmgNums.forEach(function (n) { n.el.remove(); });
   dmgNums.length = 0;
   trauma = 0; hitstop = 0; swapAnim = 0; pumpAnim = 0; camBossZoom = 0; victoryShown = false;
+  for (const k in relics) delete relics[k]; renderRelics();          // 符文一局一清
+  chainCd = 0; empChargeT = 0;
   bannerTime = 0; noticeTime = 0; dmgDirTime = 0; hitmarkerTime = 0;
   el.countdown.classList.remove('show');
   dodge.active = false; dodge.cd = 0;
@@ -9926,6 +10304,8 @@ window.addEventListener('resize', function () {
 //   __arena.CFG.weapons[0].damage = 40
 window.__arena = {
   CFG: CFG,
+  gainRelic: gainRelic, relicCount: relicCount, RELIC_DEFS: RELIC_DEFS, spawnRelicPickup: spawnRelicPickup,
+  CARD_SYNERGIES: CARD_SYNERGIES, hasSyn: hasSyn, empChargeT: function () { return empChargeT; },
   NAV: NAV, flowWaypoint: flowWaypoint, rebuildFlow: rebuildFlow, buildNav: buildNav,
   keys: keys, toggleMinimap: toggleMinimap, unlockJetpack: unlockJetpack, toggleHelp: toggleHelp,
   surv: surv, addSurvExp: addSurvExp, cards: cards,
@@ -9991,6 +10371,7 @@ window.__arena = {
 
 // 菜单里也让画面动起来
 placeHighLoot();                    // 场地建完后再摆高处补给（双层箱顶/平台箱顶）
+buildLandmarks();                   // 车场与集装箱堆场：开局就建，让地图有分区辨识度
 playerRig.position.copy(player.pos);
 renderSlots();
 renderItems();
