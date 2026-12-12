@@ -3273,19 +3273,19 @@ function makeEnemyMats(variant) {
   // 精英变体配色：从 CFG 读当前波次颜色（spawn 时写 CFG.elite._variant，见 spawnEnemy）
   if (el2 && CFG.elite._variant === 'frost') {
     // 霜蓝狙击：冰蓝制服 + 霜白护盾环 + 冰晶蓝护目镜
-    M.chassis.color.setHex(0x3a6a8e); M.plate.color.setHex(0x1a2e3e); M.belt.color.setHex(0xbfe9ff);
-    M.shield = std(0x9fd0ff, 0.3, 0.7); M.shieldTrim = emissive(0x0a1e30, 0x9fdcff, 1.8, 0.3, 0.2);
-    M.eye = emissive(0x081c2e, 0x9fdcff, 3.2, 0.2, 0.3);
+    M.chassis.color.setHex(0x4a8ec4); M.plate.color.setHex(0x16324a); M.belt.color.setHex(0xdff2ff);
+    M.shield = std(0x9fd0ff, 0.3, 0.7); M.shieldTrim = emissive(0x0a1e30, 0x9fdcff, 2.2, 0.3, 0.2);
+    M.eye = emissive(0x081c2e, 0x9fdcff, 3.6, 0.2, 0.3);
   } else if (el2 && CFG.elite._variant === 'ember') {
     // 烈焰突击：炭黑底余烬橙纹 + 熔火护盾环
-    M.chassis.color.setHex(0x3a2620); M.plate.color.setHex(0x1a120e); M.belt.color.setHex(0xff8a3d);
-    M.shield = std(0xd8703a, 0.35, 0.65); M.shieldTrim = emissive(0x2a0e04, 0xff9a45, 1.8, 0.3, 0.2);
-    M.eye = emissive(0x2a0e04, 0xffb347, 3.2, 0.2, 0.3);
+    M.chassis.color.setHex(0x5a3020); M.plate.color.setHex(0x241208); M.belt.color.setHex(0xffb347);
+    M.shield = std(0xe87a3a, 0.35, 0.65); M.shieldTrim = emissive(0x2a0e04, 0xff9a45, 2.2, 0.3, 0.2);
+    M.eye = emissive(0x2a0e04, 0xffb347, 3.6, 0.2, 0.3);
   } else if (el2 && CFG.elite._variant === 'phantom') {
     // 幻影：暗紫底黑纱 + 紫罗兰护盾环
-    M.chassis.color.setHex(0x2a2038); M.plate.color.setHex(0x14101e); M.belt.color.setHex(0xc08aff);
-    M.shield = std(0x8a5ab8, 0.35, 0.6); M.shieldTrim = emissive(0x140a20, 0xc08aff, 1.8, 0.3, 0.2);
-    M.eye = emissive(0x140a20, 0xd09aff, 3.2, 0.2, 0.3);
+    M.chassis.color.setHex(0x3a2a55); M.plate.color.setHex(0x1a1228); M.belt.color.setHex(0xd09aff);
+    M.shield = std(0x8a5ab8, 0.35, 0.6); M.shieldTrim = emissive(0x140a20, 0xc08aff, 2.2, 0.3, 0.2);
+    M.eye = emissive(0x140a20, 0xd09aff, 3.6, 0.2, 0.3);
   } else if (el2 && CFG.elite._variant === 'judge') {
     // 审判者：金蓝双色重甲（金底蓝纹），红眼，双层护盾（外蓝内金）
     M.chassis.color.setHex(0x6a5a28); M.plate.color.setHex(0x1a2638); M.belt.color.setHex(0xffdf6b);
@@ -3863,7 +3863,7 @@ function buildEnemyModel(M, variant) {
     rig.torso.add(ring);
     rig.summonRing = ring;
   } else if (variant === 'elite') {
-    // 金色精英：实心弧面镀金重肩甲/护腿/削肩重胸甲，端重枪，淡金护盾泡泡
+    // 精英重甲：实心弧面镀金重肩甲/护腿/削肩重胸甲 + 变体专属背饰/腰带件（远看认兵种）
     [-1, 1].forEach(function (sd) {
       const arm = sd < 0 ? armL : armR, leg = sd < 0 ? rig.legL : rig.legR;
       const p1 = hmesh(HUMAN_GEO.heavyPauldron, M.plate, 0.034 * sd, 0.016, 0);
@@ -3878,7 +3878,42 @@ function buildEnemyModel(M, variant) {
     cp.scale.set(1.18, 1.08, 1.22);
     rig.torso.add(cp);
     rig.torso.add(rbox(0.30, 0.028, 0.022, M.shieldTrim, 0, 0.46, -0.180));
-    cannonMuzzle = buildRifle(M, armR.hand);
+    // 变体专属持械/背饰：金弾重枪、霜蓝长貂狙、烈焰双弹匣短枪、幻影细卡宾、审判者双管炮
+    const V = CFG.elite._variant;
+    if (V === 'frost') {
+      // 霜蓝：长管狙 + 左手护腕冰晶刺
+      cannonMuzzle = buildRifle(M, armR.hand);
+      const spike1 = rbox(0.03, 0.10, 0.03, M.shieldTrim, 0, -0.16, 0);
+      spike1.rotation.x = 0.4;
+      rig.armL.elbow.add(spike1);
+      const spike2 = rbox(0.03, 0.08, 0.03, M.shieldTrim, 0.03, -0.22, 0);
+      spike2.rotation.x = 0.25;
+      rig.armL.elbow.add(spike2);
+    } else if (V === 'ember') {
+      // 烈焰：短管突击枪 + 背上双弹匣斜插
+      cannonMuzzle = buildRifle(M, armR.hand);
+      rig.torso.add(rbox(0.05, 0.24, 0.06, M.dark, -0.12, 0.30, -0.14).rotateZ(0.25));
+      rig.torso.add(rbox(0.05, 0.24, 0.06, M.dark, 0.12, 0.30, -0.14).rotateZ(-0.25));
+    } else if (V === 'phantom') {
+      // 幻影：细短卡宾 + 背后两把交叉短刃
+      cannonMuzzle = buildRifle(M, armR.hand);
+      rig.torso.add(rbox(0.03, 0.30, 0.04, M.shieldTrim, -0.10, 0.28, -0.16).rotateZ(0.6));
+      rig.torso.add(rbox(0.03, 0.30, 0.04, M.shieldTrim, 0.10, 0.28, -0.16).rotateZ(-0.6));
+    } else if (V === 'judge') {
+      // 审判者：双管重炮 + 肩后两根天线
+      const cannon = grp(armR.hand, 0, -0.04, 0);
+      cannon.add(cyl(0.035, 0.045, 0.42, 10, M.plate, 0, -0.14, 0));
+      cannon.add(cyl(0.026, 0.026, 0.5, 8, M.dark, -0.035, -0.44, 0));
+      cannon.add(cyl(0.026, 0.026, 0.5, 8, M.dark, 0.035, -0.44, 0));
+      cannonMuzzle = cannon;
+      rig.torso.add(rbox(0.02, 0.26, 0.02, M.shieldTrim, -0.14, 0.42, -0.12).rotateX(-0.25));
+      rig.torso.add(rbox(0.02, 0.26, 0.02, M.shieldTrim, 0.14, 0.42, -0.12).rotateX(-0.25));
+    } else {
+      // 金色本尊：重枪 + 腰带双侧弹链盒
+      cannonMuzzle = buildRifle(M, armR.hand);
+      rig.torso.add(rbox(0.07, 0.10, 0.05, M.dark, -0.20, -0.02, -0.02));
+      rig.torso.add(rbox(0.07, 0.10, 0.05, M.dark, 0.20, -0.02, -0.02));
+    }
     const bubbleColor = CFG.elite._variant === 'frost' ? 0x9fdcff : CFG.elite._variant === 'ember' ? 0xff9a45 : CFG.elite._variant === 'phantom' ? 0xc08aff : CFG.elite._variant === 'judge' ? 0x9fb8ff : 0xffe066;
     const bubble = new THREE.Mesh(new THREE.SphereGeometry(CFG.elite._variant === 'judge' ? 1.25 : 1.05, 18, 14), new THREE.MeshBasicMaterial({
       color: bubbleColor, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -5520,7 +5555,7 @@ const PK = {
   hubGeo: new THREE.CylinderGeometry(0.065, 0.065, 0.09, 14),
   hubMat: emissive(0x3a2800, 0xffd24d, 1.8, 0.3, 0.3),
 };
-const PK_RING = { ammo: 0xffb020, health: 0x3dff6a, armor: 0x7fc8ff, part: 0xffd24d, gun: 0xffffff, chest: 0xffd24d, can: 0x7bdc6a, relic: 0xffd24d };
+const PK_RING = { ammo: 0xffb020, health: 0x3dff6a, armor: 0x7fc8ff, part: 0xffd24d, gun: 0xffffff, chest: 0xffd24d, can: 0x7bdc6a, relic: 0xffd24d, supply: 0xffdf6b, medkit: 0xff5a4a };
 
 function spawnRelicPickup(relicId, pos) {
   const p = spawnPickup('relic', pos, 0, relicId);
@@ -5624,6 +5659,30 @@ function spawnPickup(kind, pos, gunIdx, relicId) {
     beam = new THREE.Mesh(PK.relicBeamGeo, new THREE.MeshBasicMaterial({ color: rc, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     beam.position.y = 4;
     g.add(beam);
+  } else if (kind === 'supply') {
+    // 空投补给箱：大木箱＋黄色警示条＋发光顶灯，能开出道具或符文
+    if (!PK.supplyGeo) {
+      PK.supplyGeo = new THREE.BoxGeometry(0.62, 0.44, 0.5);
+      PK.supplyStripe = new THREE.BoxGeometry(0.66, 0.08, 0.54);
+      PK.supplyMat = std(0x8a6a3a, 0.72, 0.1);
+      PK.supplyStripeMat = std(0xd8c22a, 0.55, 0.15);
+    }
+    body.add(new THREE.Mesh(PK.supplyGeo, PK.supplyMat));
+    const st = new THREE.Mesh(PK.supplyStripe, PK.supplyStripeMat);
+    st.position.y = 0.18; body.add(st);
+    body.position.y = 0.24;
+  } else if (kind === 'medkit') {
+    // 大医疗包：白箱大红十字（比普通医疗包回得更多）
+    if (!PK.medkitGeo) {
+      PK.medkitGeo = new THREE.BoxGeometry(0.5, 0.36, 0.46);
+      PK.medkitMat = std(0xf2f5f8, 0.45, 0.1);
+      PK.medkitCrossGeo = new THREE.BoxGeometry(0.3, 0.09, 0.1);
+      PK.medkitCrossMat = emissive(0x3a0a0a, 0xff5a4a, 2.0, 0.3, 0.1);
+    }
+    body.add(new THREE.Mesh(PK.medkitGeo, PK.medkitMat));
+    const c1 = new THREE.Mesh(PK.medkitCrossGeo, PK.medkitCrossMat); c1.position.y = 0.19; body.add(c1);
+    const c2 = new THREE.Mesh(PK.medkitCrossGeo, PK.medkitCrossMat); c2.position.y = 0.19; c2.rotation.z = Math.PI / 2; body.add(c2);
+    body.position.y = 0.2;
   } else if (kind === 'can') {
     // 工具罐：橙色小罐、绿灯，顶上一道细细的绿光柱
     if (!PK.canGeo) {
@@ -5702,6 +5761,8 @@ function rollDrop(enemy) {
   const lowAmmo = slot.mag + slot.reserve < slot.def.magSize;
   const bonus = enemy.type === 'gunner' ? 0.1 : 0;
   if (waveIndex >= CFG.modes.canisterWave && Math.random() < D.canChance) { spawnPickup('can', enemy.pos); return; }
+  // 精英保底掉大医疗包；4% 概率小兵也掉（第五波后）
+  if (enemy.type === 'elite' || (waveIndex >= 5 && Math.random() < 0.04)) { spawnPickup('medkit', enemy.pos); return; }
   const r = Math.random();
   let t = D.partChance + bonus * 0.5;
   if (r < t) { spawnPickup('part', enemy.pos); return; }
@@ -5715,6 +5776,7 @@ function rollDrop(enemy) {
 
 function canUsePickup(kind) {
   if (kind === 'health') return player.health < P.maxHealth - 0.5;
+  if (kind === 'medkit') return player.health < P.maxHealth - 0.5;
   if (kind === 'armor') return player.armor < maxArmor() - 0.5;
   if (kind === 'ammo') return arsenal.some(function (a) { return a.unlocked && a.reserve < a.def.reserveMax; });
   if (kind === 'can') return player.items.some(function (s) { return !s; });
@@ -5723,12 +5785,13 @@ function canUsePickup(kind) {
 }
 function cannotText(kind) {
   if (kind === 'health') return '生命已满';
+  if (kind === 'medkit') return '生命已满';
   if (kind === 'armor') return '护甲已满';
   if (kind === 'ammo') return '弹药已满';
   if (kind === 'can') return '道具栏已满，先按 F 或 G 用掉一个';
   return '';
 }
-const PK_NOTICE = { armor: '#9fc8ff', part: '#ffd24d', health: '#7bdc6a', ammo: '#ffc14d', gun: '#ffffff', chest: '#ffd24d', can: '#7bdc6a', relic: '#ffd24d' };
+const PK_NOTICE = { armor: '#9fc8ff', part: '#ffd24d', health: '#7bdc6a', ammo: '#ffc14d', gun: '#ffffff', chest: '#ffd24d', can: '#7bdc6a', relic: '#ffd24d', supply: '#ffdf6b', medkit: '#ff7a8a' };
 
 // 生效并返回提示文字；用不上返回 null（原因由 cannotText 给）
 function usePickup(p) {
@@ -5763,6 +5826,32 @@ function usePickup(p) {
     player.health = Math.min(P.maxHealth, player.health + D.healAmount);
     SFX.pickup(true);
     return '+' + Math.round(player.health - before) + ' 生命';
+  }
+  if (p.kind === 'medkit') {
+    if (!canUsePickup('medkit')) return null;
+    const before = player.health;
+    player.health = Math.min(P.maxHealth, player.health + 75);   // 大医疗包：回 75
+    SFX.pickup(true);
+    return '+' + Math.round(player.health - before) + ' 生命（军医包）';
+  }
+  if (p.kind === 'supply') {
+    // 空投补给箱：开出道具（道具栏有空位）或符文或金币，三选一随机
+    const slotsFree = player.items.some(function (s) { return !s; });
+    const r = Math.random();
+    if (r < 0.45 && slotsFree) {
+      const id = randomItemId();
+      giveItem(id);
+      return '空投 · ' + CFG.items[id].name;
+    }
+    if (r < 0.80 && waveIndex >= 10) {
+      const pool = Object.keys(RELIC_DEFS);
+      const rid = pool[Math.floor(Math.random() * pool.length)];
+      gainRelic(rid);
+      return '空投 · ' + RELIC_DEFS[rid].name + ' ×' + relicCount(rid);
+    }
+    coins += 80;
+    updateHUD();
+    return '空投 · +80 ◆';
   }
   if (p.kind === 'gun') {
     const a = arsenal[p.gun];
@@ -9214,6 +9303,9 @@ function onBossKilled(e) {
   // Boss 保底掉一枚随机符文（走过去捡，同名堆叠），同样不消失
   const pool = Object.keys(RELIC_DEFS);
   spawnRelicPickup(pool[Math.floor(Math.random() * pool.length)], pos.clone().add(new THREE.Vector3(2.4, 0, 1.2))).permanent = true;
+  // Boss 再掉一个空投补给箱（开出道具/符文/金币）+ 大医疗包，都不消失
+  spawnPickup('supply', pos.clone().add(new THREE.Vector3(-2.4, 0, 1.2))).permanent = true;
+  spawnPickup('medkit', pos.clone().add(new THREE.Vector3(0, 0, -2.6))).permanent = true;
   // Boss 掉落还没解锁且地上尚无同款箱子的枪（第 10 波是加特林）
   // 先掉"正好这一波解锁"的那把（第 10 波加特林、第 20 波火箭筒），否则掉最早还没解锁的那把
   let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
