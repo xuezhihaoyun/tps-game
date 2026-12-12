@@ -2045,6 +2045,7 @@ function cardEffectEMPAt(x, z, R) {
 }
 // 沼气殉爆防连锁锁（同一波爆炸只触发一次）
 let gasChainLock = false;
+let lowSmokeAcc = 0;                                 // 低血黑烟粒子节流计时
 // 范围伤害：敌人按距离衰减（最低保留 40% 高额保底伤 + 爆炸冲击波与击退踉跄），玩家靠近也吃伤害，并引爆附近红桶
 function explodeAt(x, y, z, R, dmg, playerDmg, fromPlayer) {
   spawnExplosion(x, y, z);
@@ -2206,29 +2207,29 @@ function addCatwalk(x, z, w, d, stairSide) {
   const slab = addBox(w, 0.25, d, x, z, CATWALK_MAT, 3.2 - 0.125);
   slab.receiveShadow = true;
   markWalkable();
-  // 护栏：三条边（楼梯侧留空），栏杆 1m 高、立柱间横杆
+  // 护栏：三条边（楼梯登临侧留空），栏杆 1m 高
+  // stairSide=+1 楼梯在东端 → 留空东边，建西/北/南三条；-1 反之
   const railY = 3.2 + 0.55;
-  [[0.12, d, x - w/2 + 0.06, z], [0.12, d, x + w/2 - 0.06, z], [w, 0.12, x, z - d/2 + 0.06]].forEach(function (p) {
+  const railSpecs = stairSide > 0
+    ? [[0.12, d, x - w/2 + 0.06, z], [w, 0.12, x, z - d/2 + 0.06], [w, 0.12, x, z + d/2 - 0.06]]
+    : [[0.12, d, x + w/2 - 0.06, z], [w, 0.12, x, z - d/2 + 0.06], [w, 0.12, x, z + d/2 - 0.06]];
+  railSpecs.forEach(function (p) {
     addBox(p[0], 1.0, p[1], p[2], p[3], CATWALK_RAIL, railY);
   });
-  // 折返铁梯：两段（0→1.6→3.2），中转小平台
-  const sx = stairSide > 0 ? x + w/2 - 0.9 : x - w/2 + 0.9;
-  // 中转平台 1.6m
-  const mid = addBox(2.0, 0.2, 2.0, sx + stairSide * 1.8, z, CATWALK_MAT, 1.6 - 0.1);
-  mid.receiveShadow = true;
-  markWalkable();
-  // 第一段梯：0→1.6（5 级 × 0.32）
-  for (let i = 0; i < 5; i++) {
-    const h = 0.32 * (i + 1);
-    const st = addBox(1.4, h, 0.8, sx + stairSide * 1.8, z - 1.6 + 0.4 * i * (stairSide > 0 ? 1 : -1) * -1, STEP_MAT, h / 2);
+  // 单边直梯（叶par 定稿）：沿连廊端头外侧一整条直梯上去（11 级 × 0.3m），
+  // 从侧面迂回上连廊——无折返、无悬空衔接，视觉完整
+  const stepH2 = 0.30, stepD2 = 0.55, stepW2 = 1.6;
+  const totalSteps = 11;                            // 11 × 0.3 = 3.3m > 3.2m
+  const baseX = x + stairSide * (w / 2 + 0.25);     // 梯区起点（贴连廊端）
+  // 台阶：i=0 最高(3.3, 贴连廊边——踏上即入连廊)，i=10 最低(0.3, 地面端)
+  for (let i = 0; i < totalSteps; i++) {
+    const h = stepH2 * (totalSteps - i);
+    const st = addBox(stepW2, h, stepD2, baseX + stairSide * (stepD2 * i + stepD2 / 2), z, STEP_MAT, h / 2);
     st.receiveShadow = true;
+    markWalkable();
   }
-  // 第二段梯：1.6→3.2（反向折返）
-  for (let i = 0; i < 5; i++) {
-    const h = 1.6 + 0.32 * (i + 1);
-    const st = addBox(1.4, h, 0.8, sx, z - 1.6 + 0.4 * i * (stairSide > 0 ? -1 : 1) * -1, STEP_MAT, h / 2);
-    st.receiveShadow = true;
-  }
+  // 梯区侧面护栏（z+ 侧沿，防侧坠；不挡入口与连廊侧）
+  addBox(totalSteps * stepD2, 1.0, 0.1, baseX + stairSide * (totalSteps * stepD2 / 2), z + 1.15, CATWALK_RAIL, 1.9);
 }
 // 南北对称两条连廊：南 (0, 20)、北 (0, -24)，各 14×5m，楼梯朝外
 addCatwalk(0, 20, 14, 5, 1);
