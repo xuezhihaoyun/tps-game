@@ -5428,7 +5428,9 @@ function damageEnemy(enemy, dmg, headshot, hitShell) {
     }
   }
   spawnDamageNumber(enemy.pos.clone().setY(enemy.pos.y + 2.2), '+' + totalCoin + ' ◆', 'coin');
-  if (enemy.type === 'boss' || enemy.type === 'dino') {
+  if (enemy.type === 'plague') {
+    onBossKilled(enemy);                                 // 母巢死亡走 Boss 结算，不进尸体动画
+  } else if (enemy.type === 'boss' || enemy.type === 'dino') {
     onBossKilled(enemy);
   } else if (enemy.type === 'boomer') {
     enemy.mats.lamp.emissiveIntensity = 6;
