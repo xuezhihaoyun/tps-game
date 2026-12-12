@@ -6844,47 +6844,65 @@ function buildLandmarks() {
   }
   truck(20.5, -8.0, 0.5, 0x7a4a3a);
   truck(26.0, 12.0, 2.2, 0x4a6a5a);
-  // 警车：三箱式轿车剪影（低车身+发动机盖+座舱+尾箱）、白门、车顶灯条、黑白轮胎
+  // 警车：三箱式轿车剪影（低车身+发动机盖+座舱+尾箱）、白门、车顶灯条、黑白轮胎。
+  // 比例参照真实轿车：车顶到地面约 1.45m，车长 4.6m，宽度 1.9m；前一轮被玩家说“压扁了”，整体抬高
   const cop = new THREE.Group(); cop.position.set(14.0, 0, 18.0); cop.rotation.y = 1.1;
   const bluePaint = std(0x2e4a6e, 0.45, 0.5);
   const whitePaint = std(0xd8dde2, 0.45, 0.4);
   const darkGlass = std(0x141f2a, 0.1, 0.7);
-  // 底盘与低车身
-  const copBase = new THREE.Mesh(roundedBoxGeo(2.1, 0.55, 4.6, 0.14), bluePaint);
-  copBase.position.set(0, 0.58, 0); copBase.castShadow = true; copBase.receiveShadow = true; cop.add(copBase);
+  // 底盘：离地留出轮拱高度，车身腰线在 0.72 起
+  const copBase = new THREE.Mesh(roundedBoxGeo(1.94, 0.58, 4.6, 0.14), bluePaint);
+  copBase.position.set(0, 0.72, 0); copBase.castShadow = true; copBase.receiveShadow = true; cop.add(copBase);
+  // 轮拱黑条：车身下沿一条深色，把轮包住的感觉
+  [[-0.88, 1.5], [0.88, 1.5], [-0.88, -1.5], [0.88, -1.5]].forEach(function (p) {
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.95), std(0x1d1f23, 0.85, 0.1));
+    arch.position.set(p[0], 0.62, p[1]); cop.add(arch);
+  });
   // 发动机盖（前）与尾箱（后）低一截，中间座舱高——三箱轿车的剪影
-  const copHood = new THREE.Mesh(roundedBoxGeo(2.0, 0.35, 1.3, 0.1), bluePaint);
-  copHood.position.set(0, 1.0, 1.6); copHood.castShadow = true; cop.add(copHood);
-  const copTrunk = new THREE.Mesh(roundedBoxGeo(2.0, 0.4, 1.1, 0.1), bluePaint);
-  copTrunk.position.set(0, 1.02, -1.75); copTrunk.castShadow = true; cop.add(copTrunk);
-  // 座舱：白顶（警车涂装：白车门白顶蓝车身）
-  const copCabin = new THREE.Mesh(roundedBoxGeo(1.9, 0.55, 2.2, 0.12), whitePaint);
-  copCabin.position.set(0, 1.18, 0.1); copCabin.castShadow = true; cop.add(copCabin);
+  const copHood = new THREE.Mesh(roundedBoxGeo(1.85, 0.34, 1.35, 0.1), bluePaint);
+  copHood.position.set(0, 1.16, 1.55); copHood.castShadow = true; cop.add(copHood);
+  const copTrunk = new THREE.Mesh(roundedBoxGeo(1.85, 0.36, 1.15, 0.1), bluePaint);
+  copTrunk.position.set(0, 1.18, -1.7); copTrunk.castShadow = true; cop.add(copTrunk);
+  // 座舱：白柱白顶（警车涂装：白车门白顶蓝车身），座舱净高 0.62，车顶总高 ≈ 1.45
+  const copCabin = new THREE.Mesh(roundedBoxGeo(1.8, 0.62, 2.15, 0.12), whitePaint);
+  copCabin.position.set(0, 1.34, 0.05); copCabin.castShadow = true; cop.add(copCabin);
+  // 座舱侧窗：深色玻璃带（白顶蓝身中间一圈黑窗，车样子的关镀剪影件）
+  [[0.93], [-0.93]].forEach(function (p) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 1.6), darkGlass);
+    win.position.set(p[0], 1.38, 0.05); cop.add(win);
+  });
   // 前后挡风玻璃都斜（轿车轮廓的关镀剪影件）
-  const copWS = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.06), darkGlass);
-  copWS.position.set(0, 1.28, 1.15); copWS.rotation.x = -0.42; cop.add(copWS);
-  const copRW = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.06), darkGlass);
-  copRW.position.set(0, 1.26, -0.95); copRW.rotation.x = 0.42; cop.add(copRW);
+  const copWS = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.6, 0.06), darkGlass);
+  copWS.position.set(0, 1.42, 1.12); copWS.rotation.x = -0.46; cop.add(copWS);
+  const copRW = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.55, 0.06), darkGlass);
+  copRW.position.set(0, 1.4, -1.02); copRW.rotation.x = 0.46; cop.add(copRW);
   // 白车门贴片（蓝白涂装的“白门”）
-  [[0.98], [-0.98]].forEach(function (p) {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 1.5), whitePaint);
-    door.position.set(p[0], 0.82, -0.1); cop.add(door);
+  [[0.99], [-0.99]].forEach(function (p) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.52, 1.5), whitePaint);
+    door.position.set(p[0], 0.86, -0.1); cop.add(door);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.22), std(0x9aa2ab, 0.4, 0.6));
+    handle.position.set(p[0] + (p[0] > 0 ? 0.005 : -0.005), 1.0, -0.35); cop.add(handle);
   });
   // 车顶灯条：底座 + 红蓝两段发光条（EMP 时闪）
-  const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 0.36), std(0x22242a, 0.4, 0.3));
-  barBase.position.set(0, 1.5, 0.1); cop.add(barBase);
-  const led = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.28), new THREE.MeshStandardMaterial({ color: 0x3a4a6e, emissive: 0x4a6ec4, emissiveIntensity: 0.0 }));
-  led.position.set(0, 1.58, 0.1); cop.add(led);
+  const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.1, 0.34), std(0x22242a, 0.4, 0.3));
+  barBase.position.set(0, 1.68, 0.05); cop.add(barBase);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.11, 0.26), new THREE.MeshStandardMaterial({ color: 0x3a4a6e, emissive: 0x4a6ec4, emissiveIntensity: 0.0 }));
+  led.position.set(0, 1.76, 0.05); cop.add(led);
   // 车灯与保险杠
   const copLampM = std(0xe4e6d8, 0.25, 0.2);
-  [[0.7], [-0.7]].forEach(function (p) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.06), copLampM);
-    lamp.position.set(p[0], 0.92, 2.28); cop.add(lamp);
+  [[0.66], [-0.66]].forEach(function (p) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.15, 0.06), copLampM);
+    lamp.position.set(p[0], 1.0, 2.26); cop.add(lamp);
   });
-  const copBumper = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.14), std(0x33363a, 0.6, 0.4));
-  copBumper.position.set(0, 0.52, 2.3); cop.add(copBumper);
-  // 车轮：轿车轮小且轮距准（前轮转角微微外八，像停下没回正）
-  [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]].forEach(function (p) {
+  const tailM = std(0x8a2020, 0.4, 0.2);
+  [[0.66], [-0.66]].forEach(function (p) {
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.13, 0.05), tailM);
+    tail.position.set(p[0], 1.02, -2.28); cop.add(tail);
+  });
+  const copBumper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.14), std(0x33363a, 0.6, 0.4));
+  copBumper.position.set(0, 0.62, 2.32); cop.add(copBumper);
+  // 车轮：轿车轮 r0.42，轮心 0.42；轮距与车身对齐，前轮微微外八
+  [[-0.92, 1.5], [0.92, 1.5], [-0.92, -1.5], [0.92, -1.5]].forEach(function (p) {
     const w = wheel(0.42, 0.3);
     w.position.set(p[0], 0.42, p[1]);
     w.rotation.y = (p[1] > 0 ? 0.12 : 0);
@@ -6893,15 +6911,40 @@ function buildLandmarks() {
   scene.add(cop);
   colliders.push(new THREE.Box3().setFromObject(cop)); worldMeshes.push(copBase); worldMeshes.push(copCabin);
   landmarks.lights.push(led);
-  // 集装箱堆场（西象限）：三堆高堆，颜色从锈红到蓝绿，几堆叠两层
+  // 集装箱堆场（西象限）：三堆高堆，颜色从锈红到蓝绿，几堆叠两层。
+  // 更拟物：加波纹箱壁（棱条）、门端竖缝、角件（四角小方块）、角柱深色描边
   [[-30.0, -14.0, 0.35, 0xb45a3a, 1], [-30.5, 2.0, 2.6, 0x3a6e5a, 2], [-16.0, 26.0, 1.2, 0x3a5a8e, 1]].forEach(function (d) {
     const cx = d[0], cz = d[1], rot = d[2], col = d[3], layers = d[4];
     const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = rot;
     for (let L = 0; L < layers; L++) {
+      const yOff = L * 2.58;
+      // 主箱体
       const box = new THREE.Mesh(roundedBoxGeo(2.5, 2.55, 6.0, 0.1), std(col, 0.72, 0.22));
-      box.position.set((L % 2) * 0.25, 1.28 + L * 2.55, 0);
+      box.position.set((L % 2) * 0.25, 1.28 + yOff, 0);
       box.castShadow = true; box.receiveShadow = true; g.add(box);
       worldMeshes.push(box);
+      // 两侧波纹壁：竖棱条（集装箱标志性的瓦楞壁）
+      [[1.28], [-1.28]].forEach(function (p) {
+        for (let ri = -2; ri <= 2; ri++) {
+          const corr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.14), std(col, 0.78, 0.25));
+          corr.position.set(p[0] + (L % 2) * 0.25, 1.28 + yOff, ri * 1.15);
+          g.add(corr);
+        }
+      });
+      // 门端（+z 端）：双开门竖缝 + 锁杆
+      const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.3, 0.05), std(0x1f2226, 0.85, 0.15));
+      doorSeam.position.set((L % 2) * 0.25, 1.28 + yOff, 3.0); g.add(doorSeam);
+      [[0.8], [-0.8]].forEach(function (p) {
+        const lockrod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 6), std(0x2a2d31, 0.6, 0.4));
+        lockrod.position.set(p[0] + (L % 2) * 0.25, 1.28 + yOff, 3.02); g.add(lockrod);
+      });
+      // 八个角件：四角小方块（集装箱的角铸件）
+      const cornerM = std(0x2c2f33, 0.7, 0.35);
+      [[1.2, 2.9], [-1.2, 2.9], [1.2, -2.9], [-1.2, -2.9]].forEach(function (p) {
+        const cc = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.22), cornerM);
+        cc.position.set(p[0] + (L % 2) * 0.25, 1.28 + yOff + 1.28, p[1]); g.add(cc);
+        const cb = cc.clone(); cb.position.y = 1.28 + yOff - 1.28; g.add(cb);
+      });
     }
     scene.add(g);
     colliders.push(new THREE.Box3().setFromObject(g));
