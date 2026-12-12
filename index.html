@@ -7384,7 +7384,23 @@ function buildLandmarks() {
     const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 8), std(0x3d4045, 0.5, 0.6));
     exhaust.position.set(1.15, 1.9, 1.15); exhaust.castShadow = true; g.add(exhaust);
     scene.add(g);
-    colliders.push(new THREE.Box3().setFromObject(g)); worldMeshes.push(bed); worldMeshes.push(cabin); worldMeshes.push(hood);
+    // 碰撞体：不用整组 AABB（会含轮子悬空空间导致隐形面闪烁），改为车身实体的两个精确盒
+    // bed 盒：货厢段（含顶盖）；cab 盒：驾驶室+引擎盖段；旋转补偿用 AABB 包裹近似（rot 较小时误差可接受）
+    const cosR = Math.abs(Math.cos(rot)), sinR = Math.abs(Math.sin(rot));
+    function rotBox(cx, cz, hw, hd, h) {
+      const ex = hw * cosR + hd * sinR;
+      const ez = hw * sinR + hd * cosR;
+      return new THREE.Box3(
+        new THREE.Vector3(x + cx - ex, 0, z + cz - ez),
+        new THREE.Vector3(x + cx + ex, h, z + cz + ez)
+      );
+    }
+    // bed 中心在本地 (0, -1.0)，cab+hood 中心在本地 (0, 2.2)
+    const bedC = { x: Math.sin(rot) * -1.0 * -1, z: Math.cos(rot) * -1.0 };   // 本地 z 偏移旋到世界
+    const cabC = { x: Math.sin(rot) * 2.2, z: Math.cos(rot) * 2.2 };
+    colliders.push(rotBox(bedC.x, bedC.z, 1.35, 2.55, 2.35));
+    colliders.push(rotBox(cabC.x, cabC.z, 1.25, 1.3, 2.4));
+    worldMeshes.push(bed); worldMeshes.push(cabin); worldMeshes.push(hood);
   }
   truck(20.5, -8.0, 0.5, 0x7a4a3a);
   truck(26.0, 12.0, 2.2, 0x4a6a5a);
@@ -7453,7 +7469,20 @@ function buildLandmarks() {
     cop.add(w);
   });
   scene.add(cop);
-  colliders.push(new THREE.Box3().setFromObject(cop)); worldMeshes.push(copBase); worldMeshes.push(copCabin);
+  // 碰撞体：警车精确双盒（车身+座舱），不用整组 AABB（避免隐形面闪烁）
+  const copCos = Math.abs(Math.cos(1.1)), copSin = Math.abs(Math.sin(1.1));
+  function copBox(cxx, czz, hw, hd, h) {
+    const ex = hw * copCos + hd * copSin;
+    const ez = hw * copSin + hd * copCos;
+    return new THREE.Box3(
+      new THREE.Vector3(14.0 + cxx - ex, 0, 18.0 + czz - ez),
+      new THREE.Vector3(14.0 + cxx + ex, h, 18.0 + czz + ez)
+    );
+  }
+  // copBase 中心本地 (0,0) 尺寸 1.95×4.5；copCabin 中心 (0,0.05) 尺寸 1.8×2.15
+  colliders.push(copBox(0, 0, 1.0, 2.3, 1.02));
+  colliders.push(copBox(0, 0.05, 0.95, 1.1, 1.85));
+  worldMeshes.push(copBase); worldMeshes.push(copCabin);
   landmarks.lights.push(led);
   // 集装箱堆场（西象限）：三堆高堆，颜色从锈红到蓝绿，几堆叠两层。
   // 更拟物：加波纹箱壁（棱条）、门端竖缝、角件（四角小方块）、角柱深色描边
