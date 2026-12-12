@@ -975,6 +975,7 @@ const CFG = {
       frost:   { fromWave: 40 },   // 霜蓝狙击：冻结射击——命中后短暂减速你，保持远距游走
       ember:   { fromWave: 46, healthMul: 0.85, speedMul: 1.25 },   // 烈焰突击：更快更脆，抵近扇形喷燃
       phantom: { fromWave: 52, healthMul: 0.75, speedMul: 1.15 },   // 幻影暗紫：周期性隐身近身，现身才可打
+      judge:   { fromWave: 58, healthMul: 1.3 },                     // 审判者： combining gold+frost，双重护盾＋冻结射线压制
     },
   },
   // 召唤兵：第 42 波起。躲在后排不停召小兵，自己不硬；先把它点掉，小兵就断了
@@ -1006,6 +1007,7 @@ const CFG = {
     load:    { name: '战术快装 ★', desc: '稀有被动 · 拿着就生效：所有枪支换弹时间 -20%（与战术装填/快速装填叠乘）', rare: true },
     aegis:   { name: '光幕护体 ★', desc: '稀有主动 · 激活光幕：3 秒内免疫一切伤害。冷却 45 秒', dur: 3, cd: 45, rare: true },
     phoenix: { name: '凤凰余烬 ★★', desc: '传说被动 · 致命伤害不死：化为火焰余烬 2.5 秒（无敌＋移动速度翻倍＋触碰的敌人受灼烧），结束后以 40% 生命浴火重生。每局限一次', dur: 0, cd: 0, rare: true },
+    titan:  { name: '八秒真男人 ★★', desc: '传说主动 · 按下后变身巨人：8 秒无敌＋体型放大 1.6 倍＋近战撞开周围敌人＋移速＋30%，结束时硕大 Sutton 回归原样。冷却 60 秒', dur: 8, cd: 60, rare: true },
   },
 };
 
@@ -3284,9 +3286,14 @@ function makeEnemyMats(variant) {
     M.chassis.color.setHex(0x2a2038); M.plate.color.setHex(0x14101e); M.belt.color.setHex(0xc08aff);
     M.shield = std(0x8a5ab8, 0.35, 0.6); M.shieldTrim = emissive(0x140a20, 0xc08aff, 1.8, 0.3, 0.2);
     M.eye = emissive(0x140a20, 0xd09aff, 3.2, 0.2, 0.3);
+  } else if (el2 && CFG.elite._variant === 'judge') {
+    // 审判者：金蓝双色重甲（金底蓝纹），红眼，双层护盾（外蓝内金）
+    M.chassis.color.setHex(0x6a5a28); M.plate.color.setHex(0x1a2638); M.belt.color.setHex(0xffdf6b);
+    M.shield = std(0x6a8ab8, 0.3, 0.75); M.shieldTrim = emissive(0x1a0e04, 0xffdf6b, 2.0, 0.3, 0.2);
+    M.eye = emissive(0x1a2638, 0xff5a4a, 3.4, 0.2, 0.3);
   }
   M.bladeGlow = emissive(0x3a0806, 0xff5a1a, 2.8, 0.3, 0.12);   // 近战兵蓄力刀光
-  if (sh || el2) { M.shield = std(el2 ? 0xd8c86a : 0x8a939e, 0.35, 0.75); M.shieldTrim = emissive(0x3a0806, el2 ? 0xffe066 : 0xffb020, 1.6, 0.3, 0.2); }
+  if (sh || el2 && CFG.elite._variant !== 'judge' && CFG.elite._variant !== 'frost' && CFG.elite._variant !== 'ember' && CFG.elite._variant !== 'phantom') { M.shield = std(el2 ? 0xd8c86a : 0x8a939e, 0.35, 0.75); M.shieldTrim = emissive(0x3a0806, el2 ? 0xffe066 : 0xffb020, 1.6, 0.3, 0.2); }
   if (f) { M.flame = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }); }
   return M;
 }
@@ -3789,6 +3796,14 @@ function buildEnemyModel(M, variant) {
       } else if (CFG.elite._variant === 'phantom') {
         head.add(rbox(0.24, 0.06, 0.24, M.plate, 0, 0.22, 0));
         head.add(rbox(0.2, 0.16, 0.02, M.robe || M.plate, 0, 0.12, -0.14));   // 面纱
+      } else if (CFG.elite._variant === 'judge') {
+        // 审判者：双色高冠 + 两侧天平状金蓝对称翼饰（审判的天平）
+        head.add(rbox(0.05, 0.18, 0.24, M.shieldTrim, 0, 0.26, 0));
+        head.add(rbox(0.04, 0.06, 0.2, M.plate, 0, 0.34, 0));
+        [-1, 1].forEach(function (sd) {
+          head.add(rbox(0.04, 0.12, 0.04, M.shieldTrim, sd * 0.16, 0.24, -0.02).rotateZ(-sd * 0.5));
+          head.add(rbox(0.06, 0.05, 0.02, M.eye, sd * 0.2, 0.16, -0.02));   // 天平盘：红眼盘
+        });
       } else {
         // 金色本尊：金骨冠脊 + 双侧金角
         head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.245, 0));
@@ -3864,8 +3879,8 @@ function buildEnemyModel(M, variant) {
     rig.torso.add(cp);
     rig.torso.add(rbox(0.30, 0.028, 0.022, M.shieldTrim, 0, 0.46, -0.180));
     cannonMuzzle = buildRifle(M, armR.hand);
-    const bubbleColor = CFG.elite._variant === 'frost' ? 0x9fdcff : CFG.elite._variant === 'ember' ? 0xff9a45 : CFG.elite._variant === 'phantom' ? 0xc08aff : 0xffe066;
-    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 18, 14), new THREE.MeshBasicMaterial({
+    const bubbleColor = CFG.elite._variant === 'frost' ? 0x9fdcff : CFG.elite._variant === 'ember' ? 0xff9a45 : CFG.elite._variant === 'phantom' ? 0xc08aff : CFG.elite._variant === 'judge' ? 0x9fb8ff : 0xffe066;
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(CFG.elite._variant === 'judge' ? 1.25 : 1.05, 18, 14), new THREE.MeshBasicMaterial({
       color: bubbleColor, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     bubble.position.y = 1.0; bubble.scale.set(1, 1.25, 1);
@@ -3972,6 +3987,7 @@ function spawnEnemy(type) {
     if (waveIndex >= V.frost.fromWave) pool.push(['frost', 2]);
     if (waveIndex >= V.ember.fromWave) pool.push(['ember', 2]);
     if (waveIndex >= V.phantom.fromWave) pool.push(['phantom', 2]);
+    if (waveIndex >= V.judge.fromWave) pool.push(['judge', 1]);   // 审判者稀有但登场后压力大
     let tt = 0; pool.forEach(function (r) { tt += r[1]; });
     let rr = Math.random() * tt;
     CFG.elite._variant = 'gold';
@@ -5157,6 +5173,17 @@ function damageEnemy(enemy, dmg, headshot) {
     enemy.lastHurtT = now;
     if (enemy.shieldHp <= 0 && enemy.rig.shieldBubble) enemy.rig.shieldBubble.visible = false;
     if (dmg <= 0) { enemy.hitFlash = 0.12; return false; }
+  }
+  // 审判者的第二层护盾：外层打穿后还有一层，打空才算打本体
+  if (enemy.eliteVariant === 'judge') {
+    if (enemy.judgeShield === undefined) { enemy.judgeShield = enemy.shieldMax * 0.8; enemy.judgeRespawned = false; }
+    if (enemy.judgeShield > 0) {
+      const absorbed2 = Math.min(enemy.judgeShield, dmg);
+      enemy.judgeShield -= absorbed2;
+      dmg -= absorbed2;
+      enemy.lastHurtT = now;
+      if (dmg <= 0) { enemy.hitFlash = 0.12; return false; }
+    }
   }
   enemy.lastHurtT = now;
   enemy.health -= dmg;
@@ -8176,6 +8203,7 @@ function updatePlayer(dt) {
   const scoped = aiming && curW === 3;              // LR-7 狙击镜：屏息慢移
   let maxSpeed = aiming ? (scoped ? P.scopeAdsSpeed : P.adsSpeed) : (sprinting ? P.sprintSpeed : P.walkSpeed);
   if (cards.phoenixT > 0) maxSpeed *= 2;                             // 凤凰余烬：移速翻倍
+  if (cards.active.titan > 0) maxSpeed *= 1.3;                       // 八秒真男人：巨人步幅大，移速 +30%
   if (cards.phoenixT > 0) {
     for (let i = 0; i < enemies.length; i++) {                       // 触碰的敌人受灼烧
       const en = enemies[i];
@@ -9209,7 +9237,7 @@ function onBossKilled(e) {
 // ─────────────────────────────────────────────────────────────
 // 卡片：Boss 死后三选一，两格。主动卡按 V（第 1 格）/ B（第 2 格），被动卡拿着就生效
 // ─────────────────────────────────────────────────────────────
-const cards = { slots: [null, null], cd: [0, 0], active: { cloak: 0, slow: 0, ammo: 0 }, replace: 1, phoenixUsed: false, phoenixT: 0 };
+const cards = { slots: [null, null], cd: [0, 0], active: { cloak: 0, slow: 0, ammo: 0, titan: 0 }, replace: 1, phoenixUsed: false, phoenixT: 0, titanScale: 1 };
 let cardChoiceAt = -1;
 function cardHas(id) { return cards.slots.indexOf(id) >= 0; }
 function cardSlotFor(id) { return cards.slots.indexOf(id); }
@@ -9244,9 +9272,44 @@ function useCard(slot) {
   cards.cd[slot] = c.cd;
   if (id === 'emp') cardEffectEMP();
   if (id === 'napalm') cardEffectNapalm();
+  if (id === 'titan') cardEffectTitan();
   SFX.chime();
   notice('卡片：' + c.name, '#c9a6ff');
   renderCards();
+}
+
+// ── 八秒真男人：变身巨人。8 秒无敌＋体型×1.6＋近战撞开周围敌人＋移速 +30% ──
+function cardEffectTitan() {
+  banner('八秒真男人！', '#ffdf6b');
+  addTrauma(0.5);
+  SFX.bossRoar();
+  spawnDeathBurst(player.pos.clone().setY(1.0), 0xffdf6b);
+}
+// 巨人每帧：碰撞体放大＋撞击周围的敌人（伤害＋击退）
+function tickTitan(dt) {
+  if (!cardHas('titan') || cards.active.titan <= 0) {
+    if (cards.titanScale !== 1) {                 // 结束回原样
+      cards.titanScale = 1;
+      playerRig.scale.setScalar(1);
+      playerRig.position.y = player.pos.y;
+    }
+    return;
+  }
+  cards.titanScale = 1.6;
+  playerRig.scale.setScalar(1.6);
+  // 撞开 2.2 米内的敌人：伤害＋击退（巨人坦起来像推土机）
+  for (const e of enemies) {
+    if (e.dead || e.type === 'dino') continue;
+    const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+    if (d < 2.2 && d > 0.01) {
+      damageEnemy(e, 30 * dt * 10, false);        // 站着不动也持续塔,每秒约300
+      const push = 6;
+      e.vel.x += ((e.pos.x - player.pos.x) / d) * push;
+      e.vel.z += ((e.pos.z - player.pos.z) / d) * push;
+      e.stagger = Math.min(1, (e.stagger || 0) + 0.4);
+    }
+  }
+  spawnImpact(player.pos.clone().setY(0.3), null, 0xffdf6b, 2);
 }
 
 // ── EMP 冲击波：8 米内敌人眩晕 1.6 秒 + 击退 + 30 伤害；青色冲击环特效 ──
@@ -9401,7 +9464,7 @@ function openCardChoice() {
   state = 'cards'; mouseDown = false; aiming = false;
   if (document.pointerLockElement) document.exitPointerLock();
   // 加权抽三张：替身权重高（后期保命），已经拿着的不再出
-  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3, load: 0.55, aegis: 0.75, phoenix: 0.35 };
+  const CARD_WEIGHT = { wind: 2.6, cloak: 1.4, slow: 1, ammo: 1, leech: 1.2, shield: 1.2, emp: 1.3, napalm: 1.3, load: 0.55, aegis: 0.75, phoenix: 0.35, titan: 0.5 };
   const pool = Object.keys(CFG.cards).filter(function (id) { return !cardHas(id); });
   const opts = [];
   while (opts.length < 3 && pool.length) {
@@ -9789,6 +9852,50 @@ function updateEliteVariant(e, dist, dt) {
       }
     });
     if (e.rig.shieldBubble) e.rig.shieldBubble.visible = !e.phantomHidden && e.shieldHp > 0.5;
+  } else if (ev === 'judge') {
+    // 审判者：双层护盾（外层护甲打空后 2 秒重生一次，重生时金光爆）＋ 冻结压制射线（远距蓄力，命中减速）
+    e.judgeCd = Math.max(0, (e.judgeCd || 0) - dt);
+    // 双层护盾：本体 shieldHp + judgeShield（第二次护盾）
+    if (e.judgeShield === undefined) { e.judgeShield = e.shieldMax * 0.8; e.judgeRespawned = false; }
+    if (e.judgeShield <= 0 && !e.judgeRespawned && now - e.lastHurtT > 2) {
+      e.judgeRespawned = true;
+      e.judgeShield = e.shieldMax * 0.8;
+      spawnDeathBurst(e.pos.clone().setY(e.pos.y + 1.2), 0xffdf6b);
+      SFX.chime();
+      notice('审判者的第二层护盾重生了！', '#ffdf6b');
+    }
+    // 冻结压制射线：每 6 秒，蓄力 0.8 秒后朝你发一道蓝色射线（命中冻结减速，伤害中等）
+    if (e.judgeCd <= 0 && e.sees && dist > 8 && dist < 30) {
+      e.judgeCd = 6;
+      e.judgeCharge = 0.8;
+    }
+    if (e.judgeCharge > 0) {
+      e.judgeCharge -= dt;
+      if (e.judgeCharge <= 0) {
+        // 发射：从胸口朝玩家
+        _eyeFrom.set(e.pos.x, e.pos.y + 1.4, e.pos.z);
+        _aimAt.set(player.pos.x, player.pos.y + 1.0, player.pos.z);
+        const dir = _aimAt.clone().sub(_eyeFrom).normalize();
+        // 射线判定：一条粗线，看玩家是否在 1.2m 半径内
+        const toP = player.pos.clone().setY(player.pos.y + 1.0).sub(_eyeFrom);
+        const t = Math.max(0, Math.min(35, toP.dot(dir)));
+        const perp = toP.clone().sub(dir.clone().multiplyScalar(t)).length();
+        if (t > 2 && t < 35 && perp < 1.2 && player.alive) {
+          player.frostT = 2.2;
+          damagePlayer(22, e.pos.clone(), 'bullet');
+        }
+        // 视觉：蓝色光束
+        const beamGeo = new THREE.CylinderGeometry(0.08, 0.08, 35, 8, 1, true);
+        const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+        const end = _eyeFrom.clone().addScaledVector(dir, 17.5);
+        beam.position.copy(end);
+        beam.lookAt(_eyeFrom);
+        beam.rotateX(Math.PI / 2);
+        scene.add(beam);
+        tracers.push({ line: beam, life: 0.3, slowFade: true });
+        SFX.rail();
+      }
+    }
   }
 }
 // 烈焰弹：抛物线落地后生成短燃区（复用燃烧弹雨的 patch 逻辑，伤害低一档）
@@ -9821,10 +9928,13 @@ function updateEliteShield(e, dt) {
   }
   const b = e.rig.shieldBubble;
   if (b) {
-    b.visible = e.shieldHp > 0.5;
+    // 审判者：显示双层总剩余（本体盾+第二层盾），满值时泡更大更亮
+    const judgeTotal = e.eliteVariant === 'judge' ? e.shieldHp + (e.judgeShield || 0) : e.shieldHp;
+    const judgeMax = e.eliteVariant === 'judge' ? e.shieldMax + e.shieldMax * 0.8 : e.shieldMax;
+    b.visible = judgeTotal > 0.5;
     if (b.visible) {
-      const k = e.shieldHp / e.shieldMax;
-      b.material.opacity = 0.08 + 0.16 * k;
+      const k = judgeTotal / judgeMax;
+      b.material.opacity = (e.eliteVariant === 'judge' ? 0.10 : 0.08) + 0.16 * k;
       b.scale.set(1 + Math.sin(now * 3 + e.walkPhase) * 0.02, 1.25, 1 + Math.sin(now * 3 + e.walkPhase) * 0.02);
     }
   }
@@ -10088,6 +10198,11 @@ function animateEnemy(e, dt) {
 function damagePlayer(amount, srcPos, kind) {
   if (!player.alive) return;
   if (cards.phoenixT > 0) return;                  // 凤凰余烬：化身火焰期间无敌
+  if (cards.active.titan > 0) {                    // 八秒真男人：变身期间无敌，只震屏不扣血
+    if (kind !== 'fire') SFX.playerArmorHit();
+    addTrauma(0.08);
+    return;
+  }
   if (cards.active.aegis > 0) {                    // 光幕护体：免疫一切伤害
     aegisFlashT = 0.2;
     if (kind !== 'fire') SFX.playerArmorHit();
@@ -10162,7 +10277,8 @@ function updateEffects(dt) {
   for (let i = tracers.length - 1; i >= 0; i--) {
     const t = tracers[i];
     t.life -= dt;
-    t.line.material.opacity = Math.max(0, t.life / 0.07) * 0.9;
+    const span = t.slowFade ? 0.3 : 0.07;
+    t.line.material.opacity = Math.max(0, t.life / span) * 0.9;
     if (t.life <= 0) {
       scene.remove(t.line);
       t.line.geometry.dispose();
@@ -10293,6 +10409,7 @@ function stepGame(dt) {
   updateLighting(dt);
   // 卡片：主动效果计时、冷却
   for (const id in cards.active) if (cards.active[id] > 0) cards.active[id] = Math.max(0, cards.active[id] - dt);
+  tickTitan(dt);                                     // 八秒真男人：巨人化/到期还原
   for (let i = 0; i < 2; i++) {
     if (cards.cd[i] > 0) {
       const before = Math.ceil(cards.cd[i]);
@@ -10443,6 +10560,7 @@ function reset() {
   pendingEmberShots.length = 0; player.frostT = 0; if (el.frostTint) el.frostTint.style.opacity = 0; CFG.elite._variant = null;
   enemies.forEach(function (e2) { if (e2.eliteVariant === 'phantom') { e2.phantomHidden = false; e2.phantomT = 0; } });
   for (const k in relics) delete relics[k]; renderRelics();          // 符文一局一清
+  cards.titanScale = 1; playerRig.scale.setScalar(1);
   chainCd = 0; empChargeT = 0;
   bannerTime = 0; noticeTime = 0; dmgDirTime = 0; hitmarkerTime = 0;
   el.countdown.classList.remove('show');
