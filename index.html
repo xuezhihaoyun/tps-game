@@ -991,6 +991,27 @@ const CFG = {
     tailRange: 7, tailDamage: 24, tailCooldown: 4,
     score: 5000, coin: 1500,
   },
+  // 瘟疫母巢：第 60 波专属。固定召唤型 Boss，三阶段（外囊→核心暴露→濒死挣扎），地面毒区压迫
+  plague: {
+    fromWave: 60,
+    // 阶段一：外囊期
+    shellHealth: 6000, shellHealthPerWave: 500,
+    shellRegen: 40, shellRegenDelay: 6,           // 外囊脱战回囊，逼连续输出
+    // 阶段二：核心暴露（弱点 ×2.5，狂暴孵化）
+    coreHealth: 3000, coreHealthPerWave: 250,
+    // 孵化系统（召唤兵的 Boss 版）
+    hatchCooldown: 4.0, hatchCount: 2, maxMinions: 8,
+    hatchRageCooldown: 2.5, hatchRageCount: 3, maxRageMinions: 12,
+    hatchTypes: ['hunter', 'boomer', 'archer'],
+    // 毒区（高温火区机制复用，绿色）
+    poisonZones: 5, poisonRadius: 3.0, poisonDps: 8, poisonLife: 12, poisonRefresh: 20,
+    // 触手（阶段二，复用盾兵 bash 近战判定）
+    tentacleRange: 4.5, tentacleDamage: 22, tentacleCooldown: 5, tentacleTele: 0.4,
+    // 濒死：核心血 <25% 孵化疯狂；<10% 自爆（范围 8、伤害 40）
+    frenzyHatchCd: 1.5, deathBlastRadius: 8, deathBlastDamage: 40,
+    score: 4000, coin: 2000,
+    radius: 2.0, height: 3.5, scale: 2.0,
+  },
   // 冰面：第 38 波起。地面结冰，加速和刹车都变肉，敌人也打滑；冰爪（道具/永久）恢复抓地
   ice: { fromWave: 38, accelMul: 0.2, frictionMul: 0.18, enemyMul: 0.5 },
   // 背景音乐：程序化合成，随战况变化。节奏强度 0 到 1 由场景里的敌人数量和血量决定
@@ -1976,6 +1997,8 @@ function explodeAt(x, y, z, R, dmg, playerDmg, fromPlayer) {
   if (dP < R && player.alive) damagePlayer(pd * Math.max(0.3, 1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z), 'blast');
   enemies.slice().forEach(function (e) {
     if (e.dead) return;
+    // 瘟疫母巢免疫自己孵化的小怪爆炸（自爆兵/毒爆兵炸不到它）
+    if (e.type === 'plague') return;
     const d = Math.hypot(e.pos.x - x, e.pos.z - z);
     if (d >= R) return;
     const falloff = Math.max(0.40, 1 - (d / R) * 0.65);
@@ -3238,10 +3261,11 @@ const E = CFG.enemy;
 // 敌兵：近战兵（红，砍刀）/ 狙击兵（紫，步枪）。材质每只独立（受击闪光要单独改），几何体共享。
 // 键名沿用：chassis=制服 plate=背心（受击泛白作用于这两件），eye=护目镜发光（蓄力、死亡熄灭用）
 function makeEnemyMats(variant) {
+  const pg = variant === 'plague';
   const g = variant === 'gunner', a = variant === 'archer', f = variant === 'flyer', b = variant === 'boomer', bs = variant === 'boss', fl = variant === 'flamer', sh = variant === 'shield', el2 = variant === 'elite', su = variant === 'summoner', dn = variant === 'dino';
   const M = {
-    chassis: std(dn ? 0xd2d6dc : su ? 0x6a3f9a : el2 ? 0xb8962a : bs ? 0x3a3f4a : sh ? 0x4a5a70 : fl ? 0xb84a1e : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, dn ? 0.80 : 0.72, dn ? 0.08 : 0.05),
-    plate:   std(dn ? 0xd8dce2 : su ? 0x2a1a3a : el2 ? 0x3a2f10 : bs ? 0x1f232b : sh ? 0x2c3440 : fl ? 0x3a2a1a : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, dn ? 0.72 : 0.68, dn ? 0.14 : 0.15),
+    chassis: std(pg ? 0x4a5e3a : dn ? 0xd2d6dc : su ? 0x6a3f9a : el2 ? 0xb8962a : bs ? 0x3a3f4a : sh ? 0x4a5a70 : fl ? 0xb84a1e : g ? 0x5d4fa8 : a ? 0x3f7a3a : f ? 0xd9a21b : b ? 0xd8c22a : 0xa3342f, pg ? 0.82 : dn ? 0.80 : 0.72, pg ? 0.06 : dn ? 0.08 : 0.05),
+    plate:   std(pg ? 0x2a332a : dn ? 0xd8dce2 : su ? 0x2a1a3a : el2 ? 0x3a2f10 : bs ? 0x1f232b : sh ? 0x2c3440 : fl ? 0x3a2a1a : g ? 0x2e3140 : a ? 0x4a3620 : f ? 0x2a3340 : b ? 0xffffff : 0x2b2d31, pg ? 0.78 : dn ? 0.72 : 0.68, pg ? 0.1 : dn ? 0.14 : 0.15),
     pants:   std(g ? 0x353846 : a ? 0x2f3a2a : f ? 0x8a5a14 : 0x3a3b40, 0.85, 0.02),
     boots:   std(0x231f1d, 0.7, 0.05),
     gloves:  std(0x1e1f22, 0.6, 0.1),
@@ -3270,6 +3294,14 @@ function makeEnemyMats(variant) {
   if (b) { M.plate.map = withRepeat(HAZARD_TEX, 2, 1); M.lamp = emissive(0x3a0806, 0xff2a1a, 2.5, 0.3, 0.1); }
   if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (su) { M.orb = emissive(0x2a1a4a, 0xc08aff, 2.6, 0.3, 0.2); M.robe = std(0x4a2a6a, 0.8, 0.05); }
+  if (pg) {
+    // 瘟疫母巢专属：腐绿主色 + 发光裂缝 + 紫色核心 + 毒区绿
+    M.eye = emissive(0x0a1a08, 0x7adc3a, 3.0, 0.2, 0.3);            // 裂缝发光绿
+    M.core = emissive(0x1a0a2e, 0xc08aff, 3.0, 0.25, 0.1);          // 核心紫
+    M.toxic = std(0x4a8e3a, 0.55, 0.05);                             // 毒区绿
+    M.membrane = new THREE.MeshBasicMaterial({ color: 0x6a9e4a, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });   // 黏液泡膜
+    M.tentacle = emissive(0x1a0a2e, 0xa878ff, 1.6, 0.35, 0.1);      // 触手紫
+  }
   // 精英变体配色：从 CFG 读当前波次颜色（spawn 时写 CFG.elite._variant，见 spawnEnemy）
   if (el2 && CFG.elite._variant === 'frost') {
     // 霜蓝狙击：冰蓝制服 + 霜白护盾环 + 冰晶蓝护目镜
@@ -3756,8 +3788,93 @@ function buildDino(M) {
   };
 }
 
+// 瘟疫母巢：固定巨茧 Boss。非人形，三阶段：外囊期只有顶部黏液泡可打；核心暴露后紫球弱点 ×2.5
+function buildPlagueModel(M) {
+  const group = new THREE.Group();
+  const root = grp(group, 0, 0, 0);
+
+  // ── 主茧：竖立椭圆蠢体，底部宽顶部收窄（organicLoftGeo 沿 Y 放样）──
+  const pod = new THREE.Mesh(organicLoftGeo([
+    { x: 0, y: -0.60, z: 0, rx: 0.55, ry: 0.55 },
+    { x: 0, y: -0.30, z: 0, rx: 0.78, ry: 0.72 },
+    { x: 0, y:  0.10, z: 0, rx: 0.85, ry: 0.75 },
+    { x: 0, y:  0.60, z: 0, rx: 0.72, ry: 0.62 },
+    { x: 0, y:  1.10, z: 0, rx: 0.45, ry: 0.38 },
+    { x: 0, y:  1.45, z: 0, rx: 0.20, ry: 0.16 },
+  ], 22, { refUp: [0, 0, -1], uvU: 3, uvV: 2.5 }), M.chassis);
+  pod.position.y = 1.15;
+  pod.castShadow = true; pod.receiveShadow = true;
+  root.add(pod);
+
+  // ── 表面瘤状突起：随机分布的深色瘤子 ──
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const h = 0.2 + Math.random() * 1.4;
+    const r = 0.72 - Math.abs(h - 0.8) * 0.3;
+    const tu = new THREE.Mesh(new THREE.SphereGeometry(0.10 + Math.random() * 0.10, 7, 6), M.plate);
+    tu.position.set(Math.cos(a) * r, 1.15 + h, Math.sin(a) * r);
+    tu.scale.y = 1.3;
+    tu.castShadow = true;
+    root.add(tu);
+  }
+
+  // ── 发光裂缝：细长绿光条贴在表面，呼吸脉动（孵化时闪烁）──
+  const cracks = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+    const h = 0.5 + Math.random() * 0.9;
+    const r = 0.74 - Math.abs(h - 0.8) * 0.28;
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45 + Math.random() * 0.3, 0.02), M.eye);
+    crack.position.set(Math.cos(a) * r, 1.15 + h, Math.sin(a) * r);
+    crack.rotation.y = -a;
+    crack.rotation.z = (Math.random() - 0.5) * 0.5;
+    root.add(crack);
+    cracks.push(crack);
+  }
+
+  // ── 底部根须：从底部向四周伸出的锥形根 ──
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
+    const len = 1.6 + Math.random() * 1.0;
+    const root2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, len, 7), M.plate);
+    root2.position.set(Math.cos(a) * len * 0.42, len * 0.18, Math.sin(a) * len * 0.42);
+    root2.rotation.z = -Math.cos(a) * 1.25;
+    root2.rotation.x = Math.sin(a) * 1.25;
+    root2.castShadow = true;
+    root.add(root2);
+  }
+
+  // ── 顶部黏液泡：外囊期唯一可打部位（半透明球壳内包发光紫球）──
+  const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 16), M.membrane);
+  bubble.position.set(0, 2.85, 0);
+  root.add(bubble);
+  const innerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), M.core);
+  innerGlow.position.set(0, 2.85, 0);
+  root.add(innerGlow);
+
+  // ── 核心（阶段二才露出）：藏在茧内的紫色能量球 ──
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), M.core);
+  core.position.set(0, 1.35, 0);
+  core.visible = false;
+  root.add(core);
+
+  // ── 孵化口：底部正面的一张裂口（孵化时闪亮）──
+  const hatchMouth = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.eye);
+  hatchMouth.position.set(0, 0.55, 0.55);
+  hatchMouth.rotation.x = Math.PI;
+  root.add(hatchMouth);
+
+  group.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+  return {
+    group: group, root: root, pod: pod,
+    bubble: bubble, innerGlow: innerGlow, core: core,
+    cracks: cracks, hatchMouth: hatchMouth,
+  };
+}
+
 function buildEnemyModel(M, variant) {
   if (variant === 'dino') return buildDino(M);
+  if (variant === 'plague') return buildPlagueModel(M);
   const gunner = variant === 'gunner', archer = variant === 'archer', flyer = variant === 'flyer', boomer = variant === 'boomer';
   const rig = buildHuman(M, {
     mask: true, goggles: true,
@@ -3998,9 +4115,9 @@ function spawnEnemy(type) {
   const group = rig.group;
   const T = CFG[type] || {};                 // 每种兵自己的参数
   const flying = type === 'flyer';
-  const boss = type === 'boss', dino = type === 'dino';
-  const radius = dino ? CFG.dino.radius : boss ? CFG.boss.radius : (type === 'shield' ? 0.55 : E.radius);
-  const height = dino ? CFG.dino.height : boss ? CFG.boss.height : E.height;
+  const boss = type === 'boss', dino = type === 'dino', plague = type === 'plague';
+  const radius = dino ? CFG.dino.radius : boss ? CFG.boss.radius : plague ? CFG.plague.radius : (type === 'shield' ? 0.55 : E.radius);
+  const height = dino ? CFG.dino.height : boss ? CFG.boss.height : plague ? CFG.plague.height : E.height;
   if (boss) group.scale.setScalar(CFG.boss.scale);
   if (dino) group.scale.setScalar(1.25);        // 体高约 8.5 米，比 Boss 大一圈，但仍然装得下
 
@@ -4011,7 +4128,8 @@ function spawnEnemy(type) {
     const r = (boss || dino ? 22 : 16) + Math.random() * 17;
     const c = new THREE.Vector3(player.pos.x + Math.cos(a) * r, flying ? T.hover : 0, player.pos.z + Math.sin(a) * r);
     if (Math.abs(c.x) > ARENA - 4 || Math.abs(c.z) > ARENA - 4) continue;
-    if (!flying && isBlocked(c, radius)) continue;
+    if (!flying && plague) c.set(0, 0, -8);       // 母巢固定在场地中央偏北
+    else if (!flying && isBlocked(c, radius)) continue;
     let tooClose = false;
     for (let j = 0; j < enemies.length; j++) {
       const o = enemies[j];
@@ -4033,6 +4151,7 @@ function spawnEnemy(type) {
   if (boss) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
   if (type === 'elite') hp = (T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave) * (eliteVariant && CFG.elite.variants[eliteVariant].healthMul ? CFG.elite.variants[eliteVariant].healthMul : 1);
   if (dino) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
+  if (plague) hp = CFG.plague.shellHealth + Math.max(0, waveIndex - CFG.plague.fromWave) * CFG.plague.shellHealthPerWave;   // 血量即外囊血
   const enemy = {
     type: type,
     eliteVariant: eliteVariant,                       // 精英变体：gold/frost/ember/phantom（非精英为 null）
@@ -4066,13 +4185,21 @@ function spawnEnemy(type) {
     shieldHp: type === 'elite' ? CFG.elite.shield + Math.max(0, waveIndex - CFG.elite.fromWave) * CFG.elite.shieldPerWave : 0,
     shieldMax: type === 'elite' ? CFG.elite.shield + Math.max(0, waveIndex - CFG.elite.fromWave) * CFG.elite.shieldPerWave : 0,
     lastHurtT: -99,
+    plagueStage: plague ? 1 : null,                    // 瘟疫母巢阶段：1 外囊 / 2 核心 / 3 濒死
+    plagueShellHp: plague ? hp : null,                 // 外囊血（阶段一的实际血量载体）
+    plagueCoreHp: null,                                // 核心血（阶段二才用）
+    plagueHatchCd: plague ? 2 : null,                  // 孵化冷却
+    plaguePoisonTimer: plague ? CFG.plague.poisonRefresh : null,
+    plagueTentacleCd: plague ? CFG.plague.tentacleCooldown : null,
+    plagueTentacleTele: 0,
+    plagueJudgeRespawned: false,
     sprayState: null, sprayT: 0, sprayCd: 1.5 + Math.random(), fuelHp: CFG.flamer.fuelHp, flameCone: null, fireAcc: 0,
     bossState: null, stateT: 0, slamCd: 5, summonCd: 8, chargeCd: 8, gunCd: 2, chargeDir: new THREE.Vector3(), chargeHit: false,
     dead: false,
   };
 
-  // 命中盒：躯干正常伤害，头部爆头倍率，四肢减伤
-  const hitboxes = [
+  // 命中盒：躯干正常伤害，头部爆头倍率，四肢减伤。瘟疫母巢非人形，单独建盒
+  const hitboxes = plague ? [] : [
     { part: rig.torso, w: 0.46, h: 0.82, d: 0.30, y: 0.29, mul: 1 },   // 连骨盆一起盖住，腰上不留缝
     { part: rig.head,  w: 0.34, h: 0.36, d: 0.34, y: 0.15, mul: 1, head: true },   // 爆头倍率按武器算
     { part: rig.legL.hip, w: 0.24, h: 0.80, d: 0.24, y: -0.40, mul: 0.75 },
@@ -4090,6 +4217,12 @@ function spawnEnemy(type) {
       { part: rig.legL.hip, w: 1.4, h: 2.3, d: 1.6, y: -1.0, mul: 0.65 },
       { part: rig.legR.hip, w: 1.4, h: 2.3, d: 1.6, y: -1.0, mul: 0.65 });
   }
+  if (plague) {
+    hitboxes.length = 0;
+    // 外囊期：只有顶部黏液泡可打（挂在 bubble 位置）；核心期：核心球可打（弱点 ×2.5）
+    hitboxes.push({ part: rig.bubble, w: 1.3, h: 1.3, d: 1.3, y: 2.85 - rig.bubble.position.y, mul: 1, shell: true });
+    hitboxes.push({ part: rig.core, w: 1.0, h: 1.0, d: 1.0, y: 1.35 - rig.core.position.y, mul: 2.5, weak: true });
+  }
   if (type === 'flamer') hitboxes.push({ part: rig.torso, w: 0.36, h: 0.52, d: 0.14, y: 0.36, z: 0.17, mul: 1, fuel: true });   // 背后的油罐
   // 用不可见的简单盒子做命中判定，比对几十个装甲小件做射线快得多，判定也更稳
   const hbMat = new THREE.MeshBasicMaterial({ visible: false });
@@ -4097,7 +4230,7 @@ function spawnEnemy(type) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.h, h.d), hbMat);
     m.position.y = h.y;
     m.position.z = h.z || 0;
-    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head, fuel: !!h.fuel, phantomable: type === 'elite' };
+    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head, fuel: !!h.fuel, phantomable: type === 'elite', shell: !!h.shell, weak: !!h.weak };
     h.part.add(m);
     if (flying) m.scale.setScalar(1.25);          // 空中目标小、动得快，命中盒放大一点
     enemyHitboxes.push(m);
@@ -5033,9 +5166,10 @@ function shoot() {
         if (W.falloff > 0 && h.distance > W.falloff) {
           dmg *= Math.max(0.3, 1 - (h.distance - W.falloff) / (W.range - W.falloff));
         }
-        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone(), fuelDmg: 0, crit: false };
+        const t = tally.get(ud.enemy) || { dmg: 0, head: false, point: h.point.clone(), fuelDmg: 0, crit: false, shell: false };
         t.dmg += dmg;
         if (ud.fuel) t.fuelDmg += dmg;      // 打中背后的油罐
+        if (ud.shell) t.shell = true;       // 瘟疫母巢：打中黏液泡
         t.head = t.head || !!ud.head;
         t.crit = t.crit || crit;
         tally.set(ud.enemy, t);
@@ -5094,7 +5228,7 @@ function shoot() {
         if (empChargeT > 0) dmg *= 2;
         else if (relicCount('crit') > 0 && Math.random() < relicCount('crit') * 0.06) dmg *= 2;
         if (ud.enemy.type === 'shield') dmg *= 0.35;          // 盾牌挡不住穿甲弹，但也削一点
-        const killed = damageEnemy(ud.enemy, dmg, ud.head);
+        const killed = damageEnemy(ud.enemy, dmg, ud.head, ud.shell);
         spawnDamageNumber(h.point, dmg, killed ? 'kill' : (ud.head ? 'head' : ''));
         anyKill = anyKill || killed;
         continue;
@@ -5113,7 +5247,7 @@ function shoot() {
     shotsHit++;
     let anyKill = false, anyHead = false, killN = 0;
     tally.forEach(function (t, enemy) {
-      let killed = damageEnemy(enemy, t.dmg, t.head);
+      let killed = damageEnemy(enemy, t.dmg, t.head, t.shell);
       if (killed) killN++;
       // 油罐被打爆：喷火兵被自己的油炸死
       if (t.fuelDmg > 0 && !enemy.dead && enemy.type === 'flamer') {
@@ -5163,8 +5297,13 @@ function shoot() {
 }
 
 // 返回是否击杀
-function damageEnemy(enemy, dmg, headshot) {
+function damageEnemy(enemy, dmg, headshot, hitShell) {
   if (enemy.dead) return false;
+  // 瘟疫母巢：外囊期只有黏液泡可打（hitShell 由命中盒的 userData.shell 传入）
+  if (enemy.type === 'plague') {
+    if (enemy.plagueStage === 1 && !hitShell) return false;
+    if (enemy.plagueStage >= 2 && hitShell) return false;    // 核心期黏液泡已爆，不再结算
+  }
   // 精英的护盾先吃伤害，打穿后护盾一段时间不回、回满前继续打本体
   if (enemy.shieldHp > 0) {
     const absorbed = Math.min(enemy.shieldHp, dmg);
@@ -5191,6 +5330,15 @@ function damageEnemy(enemy, dmg, headshot) {
   enemy.stagger = Math.min(1, enemy.stagger + dmg / 60);
   if (enemy.charge > 0 && dmg >= 20) enemy.charge = Math.min(enemy.charge + 0.25, CFG.gunner.chargeTime); // 重击拖慢蓄力
   if (enemy.health > 0) return false;
+
+  // 瘟疫母巢：外囊血空不死亡，转阶段二（核心暴露）；核心血空才真正死亡
+  if (enemy.type === 'plague') {
+    if (enemy.plagueStage === 1) {
+      enemy.health = 0.01;                               // 保活，updatePlague 下一帧做阶段切换
+      return false;
+    }
+    // 阶段 3 的自爆已在 updatePlague 处理，这里正常死亡
+  }
 
   enemy.dead = true;
   weapon.lastKillT = now;
@@ -5221,9 +5369,9 @@ function damageEnemy(enemy, dmg, headshot) {
   hitstop = headshot ? 0.07 : 0.045;
   addTrauma(0.12);
   const EC = CFG.economy;
-  const earn = (enemy.type === 'boss' ? EC.killBoss : (enemy.type === 'hunter' || enemy.type === 'boomer' ? EC.killHunter : EC.killGunner)) + (headshot ? EC.headshot : 0);
+  const earn = (enemy.type === 'boss' || enemy.type === 'plague' ? EC.killBoss : (enemy.type === 'hunter' || enemy.type === 'boomer' ? EC.killHunter : EC.killGunner)) + (headshot ? EC.headshot : 0);
   const coinMul = enemy.type === 'elite' ? CFG.elite.coinMul : 1;
-  const totalCoin = earn * coinMul + (enemy.type === 'dino' ? CFG.dino.coin : 0);
+  const totalCoin = earn * coinMul + (enemy.type === 'dino' ? CFG.dino.coin : 0) + (enemy.type === 'plague' ? CFG.plague.coin : 0);
   coins += totalCoin;
   if (cardHas('leech') && player.alive) {                                            // 吸血卡：飘绿字 + 血条绿闪，吸了多少一目了然
     const healed = Math.min(6, P.maxHealth - player.health);
@@ -7732,12 +7880,14 @@ function unlockJetpack() {
 // 波次
 // ─────────────────────────────────────────────────────────────
 function isDinoWave(w) {
-  return w === CFG.dino.fromWave || (w > CFG.dino.fromWave && (w - CFG.dino.fromWave) % 10 === 0);
+  return w === CFG.dino.fromWave || (w > CFG.dino.fromWave && (w - CFG.dino.fromWave) % 10 === 0 && w !== CFG.plague.fromWave);
 }
+function isPlagueWave(w) { return w === CFG.plague.fromWave; }
 function startWave() {
   waveIndex++;
   const dinoWave = isDinoWave(waveIndex);
-  const bossWave = !dinoWave && waveIndex >= CFG.boss.fromWave && waveIndex % CFG.boss.every === 0;
+  const plagueWave = isPlagueWave(waveIndex);
+  const bossWave = !dinoWave && !plagueWave && waveIndex >= CFG.boss.fromWave && waveIndex % CFG.boss.every === 0;
   // 平滑递增的波次总怪数（W1=5, W5=9, W7=10, W10=8+Boss, 后期封顶 32），前中期疏朗好上手，不扎堆卡顿
   const rawCount = Math.round(5 + Math.min(27, Math.pow(Math.max(0, waveIndex - 1), 0.80) * 1.25));
   const count = dinoWave ? 6 : Math.max(5, rawCount - (bossWave ? 5 : 0));
@@ -7750,10 +7900,11 @@ function startWave() {
   if (waveIndex > 1 && waveIndex % 3 === 1) restoreBarrels();     // 每 3 波重新补充战场红油桶
   if (modes.heat) buildFire();                                   // 高温里火区每波换位置
   if (waveIndex >= CFG.modes.canisterWave) spawnCanisters(waveIndex >= CFG.modes.nightWave && waveIndex % 3 === 0 ? 2 : 1);
-  bossPending = dinoWave ? 1 : bossWave ? (waveIndex >= 45 ? 2 : 1) : 0;
+  bossPending = plagueWave ? 1 : dinoWave ? 1 : bossWave ? (waveIndex >= 45 ? 2 : 1) : 0;
   bossNextT = 0;   // 45 波起一次来两个
-  bossTimer = (bossWave || dinoWave) ? 2.5 : 0;   // 开波两秒半后 Boss（或恐龙）登场
-  if (dinoWave) { banner('WAVE ' + waveIndex + '  ·  终极巨兽 哥斯拉', '#ff3b3b'); SFX.bossRoar(); }
+  bossTimer = (bossWave || dinoWave || plagueWave) ? 2.5 : 0;   // 开波两秒半后 Boss（或恐龙/母巢）登场
+  if (plagueWave) { banner('WAVE ' + waveIndex + '  ·  瘟疫母巢', '#7adc3a'); SFX.bossRoar(); }
+  else if (dinoWave) { banner('WAVE ' + waveIndex + '  ·  终极巨兽 哥斯拉', '#ff3b3b'); SFX.bossRoar(); }
   else if (bossWave) { banner('WAVE ' + waveIndex + '  ·  Boss 来袭', '#ff6b6b'); SFX.bossRoar(); }
   // 每波补一个弹匣，主要弹药来源是击杀掉落
   arsenal.forEach(function (a) { a.reserve = Math.min(a.def.reserveMax, a.reserve + a.def.magSize); });
@@ -8812,6 +8963,160 @@ function dinoBeam(e) {
   return e.beam;
 }
 function removeDinoBeam(e) { if (e.beam) { scene.remove(e.beam); e.beam = null; } }
+// 瘟疫母巢 AI：固定站桩。孵化小怪 + 毒区压迫 + 阶段切换 + 触手（阶段二） + 濒死自爆
+function updatePlague(e, dist, dt) {
+  const P2 = CFG.plague;
+  const rig = e.rig;
+  e.plagueHatchCd -= dt;
+  e.plaguePoisonTimer -= dt;
+  e.plagueTentacleCd -= dt;
+
+  // 裂缝呼吸脉动（孵化前闪烁加速）
+  const hatchFlash = e.plagueHatchCd < 0.6 ? 1 : 0;
+  rig.cracks.forEach(function (c, i) {
+    c.material.emissiveIntensity = (hatchFlash ? 4 + Math.sin(now * 24 + i) * 2.5 : 2.2 + Math.sin(now * 2.2 + i * 1.1) * 0.8);
+  });
+  if (rig.core.visible) rig.core.material.emissiveIntensity = 2.6 + Math.sin(now * 5) * 0.8 + (e.hitFlash > 0 ? 2 : 0);
+  if (rig.innerGlow.visible) rig.innerGlow.material.emissiveIntensity = 2.2 + Math.sin(now * 3.4) * 0.6;
+
+  // ── 孵化 ──
+  const stage2 = e.plagueStage >= 2;
+  const frenzy = e.plagueStage === 3;
+  const cd = frenzy ? P2.frenzyHatchCd : stage2 ? P2.hatchRageCooldown : P2.hatchCooldown;
+  const minions = enemies.filter(function (o) { return o.summoned && !o.dead; }).length;
+  const cap = stage2 ? P2.maxRageMinions : P2.maxMinions;
+  const hatchN = frenzy ? 1 : stage2 ? P2.hatchRageCount : P2.hatchCount;
+  if (e.plagueHatchCd <= 0) {
+    if (minions >= cap) { e.plagueHatchCd = 1; }
+    else {
+      e.plagueHatchCd = cd;
+      for (let i = 0; i < hatchN && minions + i < cap; i++) {
+        const t = P2.hatchTypes[Math.floor(Math.random() * P2.hatchTypes.length)];
+        const m = spawnEnemy(stage2 && Math.random() < 0.3 ? 'boomer' : t);
+        if (stage2 && Math.random() < 0.3) {          // 毒爆兵：绿色自爆兵
+          m.mats.chassis.color.setHex(0x4a8e3a);
+          m.mats.plate.color.setHex(0x2a4a1a);
+        }
+        placeSummonedMinion(m, e, 2.5);
+        m.summoned = true;
+        spawnDeathBurst(new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z), 0x7adc3a);
+      }
+      SFX.summon();
+      rig.hatchMouth.material.emissiveIntensity = 5;    // 孵化口闪亮
+    }
+  }
+  rig.hatchMouth.material.emissiveIntensity = Math.max(2.0, rig.hatchMouth.material.emissiveIntensity - dt * 8);
+
+  // ── 毒区刷新（外囊期 + 核心期都有；濒死扩大 1.5 倍）──
+  if (e.plaguePoisonTimer <= 0) {
+    e.plaguePoisonTimer = P2.poisonRefresh;
+    refreshPoisonZones(e, frenzy ? 1.5 : 1);
+  }
+
+  // ── 阶段切换：外囊血空 → 核心暴露 ──
+  if (e.plagueStage === 1 && e.health <= 1) {            // damageEnemy 保活到 0.01，这里接手切阶段
+    e.plagueStage = 2;
+    e.plagueCoreHp = P2.coreHealth + Math.max(0, waveIndex - P2.fromWave) * P2.coreHealthPerWave;
+    e.health = e.plagueCoreHp;                        // 血量切到核心血
+    e.maxHealth = e.plagueCoreHp;
+    // 外囊爆开特效
+    spawnDeathBurst(e.pos.clone().setY(e.pos.y + 2.4), 0xffdf6b);
+    spawnDeathBurst(e.pos.clone().setY(e.pos.y + 1.5), 0x7adc3a);
+    spawnExplosion(e.pos.x, e.pos.y + 2.4, e.pos.z);
+    addTrauma(0.8);
+    hitstop = 0.2;
+    SFX.explode(0.8); SFX.chime();
+    rig.bubble.visible = false;
+    rig.innerGlow.visible = false;
+    rig.core.visible = true;
+    e.plaguePoisonTimer = 0;                          // 立即刷一轮毒区
+    notice('外囊破了！核心暴露——弱点伤害 ×2.5！', '#c08aff');
+    banner('核心暴露', '#c08aff');
+  }
+
+  // ── 濒死：核心血 <25% 疯狂孵化；<10% 自爆 ──
+  if (e.plagueStage === 2 && e.health <= e.maxHealth * 0.25) e.plagueStage = 3;
+  if (e.plagueStage === 3 && !e.plagueJudgeRespawned && e.health <= e.maxHealth * 0.10) {
+    e.plagueJudgeRespawned = true;                    // 复用标志位：只炸一次
+    explodeAt(e.pos.x, e.pos.y + 1.2, e.pos.z, P2.deathBlastRadius, P2.deathBlastDamage, 20, false);
+    notice('母巢自爆了！', '#7adc3a');
+    addTrauma(0.9);
+  }
+
+  // ── 触手（阶段二+）：预警圈后抽出，命中近战伤害 ──
+  if (stage2 && e.plagueTentacleCd <= 0 && dist < P2.tentacleRange + 1.5) {
+    e.plagueTentacleCd = P2.tentacleCooldown;
+    e.plagueTentacleTele = P2.tentacleTele;
+    e.tentacleTarget = player.pos.clone();
+    // 预警圈
+    const ring = new THREE.Mesh(STORM_MARK_GEO, STORM_MARK_MAT.clone());
+    ring.material.color.setHex(0xa878ff);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(player.pos.x, 0.06, player.pos.z);
+    ring.scale.setScalar(1.6);
+    scene.add(ring);
+    e.tentacleRing = ring;
+  }
+  if (e.plagueTentacleTele > 0) {
+    e.plagueTentacleTele -= dt;
+    if (e.tentacleRing) e.tentacleRing.material.opacity = 0.3 + 0.5 * Math.abs(Math.sin(now * 16));
+    if (e.plagueTentacleTele <= 0) {
+      if (e.tentacleRing) { scene.remove(e.tentacleRing); e.tentacleRing = null; }
+      // 触手抽出：紫色锥柱从母巢伸向目标点，0.4 秒后收回
+      if (e.tentacleTarget) {
+        const dir = e.tentacleTarget.clone().sub(e.pos).setY(0);
+        const len = Math.min(dir.length(), P2.tentacleRange);
+        if (len > 0.5) dir.normalize();
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.22, len, 8), e.mats.tentacle);
+        tent.position.copy(e.pos).setY(e.pos.y + 1.2).addScaledVector(dir, len / 2);
+        tent.lookAt(e.pos.clone().setY(e.pos.y + 1.2).addScaledVector(dir, len));
+        tent.rotateX(Math.PI / 2);
+        scene.add(tent);
+        tracers.push({ line: tent, life: 0.4, slowFade: true });
+        // 命中判定：玩家还在预警圈内
+        if (Math.hypot(player.pos.x - e.tentacleTarget.x, player.pos.z - e.tentacleTarget.z) < 1.6 && player.alive) {
+          damagePlayer(P2.tentacleDamage, e.pos.clone(), 'melee');
+        }
+        addTrauma(0.25);
+        SFX.explode(0.3);
+      }
+      e.tentacleTarget = null;
+    }
+  }
+}
+
+// 毒区刷新：母巢周围随机位置生成绿色毒区（复用 fireZones 机制但独立实现）
+const plaguePoisonPatches = [];
+function refreshPoisonZones(e, scale) {
+  const P2 = CFG.plague;
+  // 清旧
+  plaguePoisonPatches.forEach(function (p) { scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); });
+  plaguePoisonPatches.length = 0;
+  // 新毒区：母巢周围 4-10 米随机 5 个
+  for (let i = 0; i < P2.poisonZones; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 4 + Math.random() * 6;
+    const x = Math.max(-ARENA + 2, Math.min(ARENA - 2, e.pos.x + Math.cos(a) * r));
+    const z = Math.max(-ARENA + 2, Math.min(ARENA - 2, e.pos.z + Math.sin(a) * r));
+    const R = P2.poisonRadius * scale;
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(R, 26), new THREE.MeshBasicMaterial({ color: 0x4a8e3a, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.04, z);
+    scene.add(mesh);
+    plaguePoisonPatches.push({ x: x, z: z, r: R, mesh: mesh, life: P2.poisonLife });
+  }
+}
+function updatePlaguePoison(dt) {
+  for (let i = plaguePoisonPatches.length - 1; i >= 0; i--) {
+    const p = plaguePoisonPatches[i];
+    p.life -= dt;
+    if (state === 'playing' && player.alive && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < p.r && player.pos.y < 0.5) {
+      fireTick(CFG.plague.poisonDps * dt);       // 复用 fireTick：隔热服有效
+    }
+    if (p.life <= 0) { scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); plaguePoisonPatches.splice(i, 1); }
+  }
+}
+
 function updateDino(e, dist, dt) {
   const D = CFG.dino;
   e.laserCd -= dt; e.chargeCd -= dt; e.tailCd -= dt;
@@ -9185,9 +9490,14 @@ function steerBoss(e, distF, toFocus, sideDir, wp) {
 let bossTimer = 0;
 let bossPending = 0, bossNextT = 0;
 function spawnBoss() {
+  const plagueW = isPlagueWave(waveIndex);
   const final = isDinoWave(waveIndex);
-  const e = spawnEnemy(final ? 'dino' : 'boss');
-  if (final) {
+  const e = spawnEnemy(plagueW ? 'plague' : final ? 'dino' : 'boss');
+  if (plagueW) {
+    banner('瘟疫母巢', '#7adc3a');
+    notice('只有顶部黏液泡能打。毒区站进去掉血。先清小怪再输出，外囊打空露核心', '#7adc3a');
+    camBossZoom = 1;
+  } else if (final) {
     banner('终极巨兽 · 哥斯拉', '#ff3b3b');
     notice('原子吐息扫射要跳或绕侧，冲撞要横移，背脊发光珊瑚骨板是弱点', '#ff3b3b');
     camBossZoom = 1;                    // 相机自动拉远一点，保证整只装得下
@@ -9201,11 +9511,17 @@ function spawnBoss() {
 let camBossZoom = 0, victoryShown = false;
 function onBossKilled(e) {
   const final = e.type === 'dino';
+  const plague = e.type === 'plague';
   const pos = e.pos.clone();
   disposeEnemy(e);
   spawnExplosion(pos.x, pos.y + 1.2, pos.z);
   spawnExplosion(pos.x + 1.2, pos.y + 1.6, pos.z - 0.8);
-  banner(final ? '终极巨兽 哥斯拉击杀！' : 'Boss 击杀！', '#ffd24d');
+  banner(plague ? '瘟疫母巢 击杀！' : final ? '终极巨兽 哥斯拉击杀！' : 'Boss 击杀！', '#ffd24d');
+  // 母巢死亡：清掉残余毒区
+  if (plague) {
+    plaguePoisonPatches.forEach(function (p) { scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); });
+    plaguePoisonPatches.length = 0;
+  }
   ['ammo', 'health', 'armor'].forEach(function (k, i) {
     const a = i * 2.1;
     const drop = spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
@@ -9219,9 +9535,17 @@ function onBossKilled(e) {
   let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
   if (g < 0) g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave <= waveIndex; });
   if (g >= 0) { spawnPickup('gun', pos, g); banner('Boss 掉落了 ' + arsenal[g].def.name + '！', '#ffd24d'); }
-  const otherBossAlive = bossPending > 0 || enemies.some(function (o) { return !o.dead && (o.type === 'boss' || o.type === 'dino'); });
+  const otherBossAlive = bossPending > 0 || enemies.some(function (o) { return !o.dead && (o.type === 'boss' || o.type === 'dino' || o.type === 'plague'); });
   if (!otherBossAlive) el.bossbar.classList.remove('show');
+  // 60 关首次击杀母巢：清场通关；50 关首次击杀哥斯拉：同逻辑
   // 第 50 波首次击杀哥斯拉：清场弹一次通关结算（之后进无尽模式 60/70 波再杀哥斯拉正常走选卡，不再重复弹通关）
+  if (plague && !victoryShown && waveIndex === CFG.plague.fromWave) {
+    victoryShown = true;
+    spawnQueue = 0;
+    while (enemies.length) removeEnemy(enemies[0]);
+    finishGame();
+    return;
+  }
   if (final && !victoryShown && waveIndex === CFG.dino.fromWave) {
     victoryShown = true;
     spawnQueue = 0;
@@ -9566,6 +9890,7 @@ function updateEnemies(dt) {
 
     let wish;
     if (flyer) wish = steerFlyer(e, dt);
+    else if (e.type === 'plague') wish = new THREE.Vector3();   // 母巢固定不动
     else if (e.type === 'archer') wish = steerArcher(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'gunner' || e.type === 'elite') wish = steerGunner(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'summoner') wish = steerSummoner(e, distF, toFocus, sideDir, wp);
@@ -9652,6 +9977,8 @@ function updateEnemies(dt) {
       updateSummoner(e, dt);
     } else if (e.type === 'gunner' || e.type === 'elite') {
       updateGunnerFire(e, dist, dt);
+    } else if (e.type === 'plague') {
+      updatePlague(e, dist, dt);
     } else if (e.type === 'dino') {
       updateDino(e, dist, dt);
     } else if (e.type === 'boss') {
@@ -9969,6 +10296,14 @@ function animateEnemy(e, dt) {
     if (!(e.charge > 0)) e.mats.eye.emissiveIntensity = 3.0 + f * 5.0;
   }
 
+  if (e.type === 'plague') {
+    // 瘟疫母巢：固定不动。裂缝呼吸脉动 + 黏液泡飘浮 + 孵化口呼吸 + 核心暴露后核心脉动（脉动逻辑在 updatePlague 里，这里只做视觉微动）
+    rig.pod.position.y = 1.15 + Math.sin(now * 1.3) * 0.04;
+    rig.bubble.position.y = 2.85 + Math.sin(now * 1.8) * 0.06;
+    rig.innerGlow.position.y = rig.bubble.position.y;
+    if (rig.core.visible) rig.core.scale.setScalar(1 + Math.sin(now * 4) * 0.05);
+    return;
+  }
   if (e.type === 'dino') {
     // 哥斯拉：沉稳双足大步踏行（脚掌贴地），七节巨尾如鞭摆动，颈头呼吸吐息，下颚张口咆哮，原子背鳍充能爆亮
     const dsp = Math.hypot(e.vel.x, e.vel.z);
@@ -10433,10 +10768,10 @@ function stepGame(dt) {
   if (state === 'playing') {
     updateShockwaves(dt);
     if (cardChoiceAt > 0 && now >= cardChoiceAt) { cardChoiceAt = -1; openCardChoice(); }
-    const boss = enemies.find(function (en) { return en.type === 'boss' || en.type === 'dino'; });
+    const boss = enemies.find(function (en) { return en.type === 'boss' || en.type === 'dino' || en.type === 'plague'; });
     if (boss) {
       el.bossbar.classList.add('show');
-      el.bossname.textContent = boss.type === 'dino' ? '终极巨兽 · 哥斯拉' : '重装督军';
+      el.bossname.textContent = boss.type === 'dino' ? '终极巨兽 · 哥斯拉' : boss.type === 'plague' ? ('瘟疫母巢 · ' + (boss.plagueStage === 1 ? '外囊' : boss.plagueStage === 3 ? '濒死' : '核心暴露')) : '重装督军';
       el.bossfill.style.transform = 'scaleX(' + Math.max(0, boss.health / boss.maxHealth).toFixed(3) + ')';
     } else {
       el.bossbar.classList.remove('show');
@@ -10445,6 +10780,7 @@ function stepGame(dt) {
 
   tickNapalm(dt);
   updateEmberShots(dt);              // 烈焰精英的燃弹落地
+  updatePlaguePoison(dt);            // 瘟疫母巢毒区结算
   // 凤凰余烬：无敌＋移速翻倍＋触碰灼烧，2.5 秒后 40% 血重生
   if (cards.phoenixT > 0) {
     cards.phoenixT -= dt;
@@ -10558,6 +10894,8 @@ function reset() {
   dmgNums.length = 0;
   trauma = 0; hitstop = 0; swapAnim = 0; pumpAnim = 0; camBossZoom = 0; victoryShown = false;
   pendingEmberShots.length = 0; player.frostT = 0; if (el.frostTint) el.frostTint.style.opacity = 0; CFG.elite._variant = null;
+  plaguePoisonPatches.forEach(function (p) { scene.remove(p.mesh); p.mesh.geometry.dispose(); p.mesh.material.dispose(); });
+  plaguePoisonPatches.length = 0;
   enemies.forEach(function (e2) { if (e2.eliteVariant === 'phantom') { e2.phantomHidden = false; e2.phantomT = 0; } });
   for (const k in relics) delete relics[k]; renderRelics();          // 符文一局一清
   cards.titanScale = 1; playerRig.scale.setScalar(1);
