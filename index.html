@@ -3319,12 +3319,15 @@ function makeEnemyMats(variant) {
   if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (su) { M.orb = emissive(0x2a1a4a, 0xc08aff, 2.6, 0.3, 0.2); M.robe = std(0x4a2a6a, 0.8, 0.05); }
   if (pg) {
-    // 瘟疫母巢专属：腐绿主色 + 发光裂缝 + 紫色核心 + 毒区绿
-    M.eye = emissive(0x0a1a08, 0x7adc3a, 3.0, 0.2, 0.3);            // 裂缝发光绿
-    M.core = emissive(0x1a0a2e, 0xc08aff, 3.0, 0.25, 0.1);          // 核心紫
-    M.toxic = std(0x4a8e3a, 0.55, 0.05);                             // 毒区绿
-    M.membrane = new THREE.MeshBasicMaterial({ color: 0x6a9e4a, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide });   // 黏液泡膜
-    M.tentacle = emissive(0x1a0a2e, 0xa878ff, 1.6, 0.35, 0.1);      // 触手紫
+    // 瘟疫母巢：深蓝紫暗夜巢穴风（参考图）——冷色壳体+发光青蓝核心+垂坠触须
+    M.eye = emissive(0x0a1226, 0x5ab8ff, 3.2, 0.22, 0.25);          // 发光纹路青蓝
+    M.core = emissive(0x0a1428, 0x5ab8ff, 3.4, 0.22, 0.15);         // 核心亮青蓝
+    M.toxic = std(0x3a5e8e, 0.55, 0.05);                             // 毒区改蓝紫
+    M.membrane = new THREE.MeshBasicMaterial({ color: 0x8ab4ff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });   // 黏液泡膜：加色混合发蓝光
+    M.tentacle = emissive(0x0a1226, 0x8ab8ff, 1.8, 0.35, 0.1);      // 触手青蓝
+    M.shell = std(0x3e4a68, 0.78, 0.15);                             // 外壳蓝灰（比夜色亮一档，轮刀可见）
+    M.flesh = std(0x5a6a8e, 0.66, 0.1);                              // 壳下软体蓝灰（提亮）
+    M.darkVein = emissive(0x060a18, 0x2e6ec4, 1.4, 0.3, 0.1);       // 暗脉纹
   }
   // 精英变体配色：从 CFG 读当前波次颜色（spawn 时写 CFG.elite._variant，见 spawnEnemy）
   if (el2 && CFG.elite._variant === 'frost') {
@@ -3813,86 +3816,126 @@ function buildDino(M) {
 }
 
 // 瘟疫母巢：固定巨茧 Boss。非人形，三阶段：外囊期只有顶部黏液泡可打；核心暴露后紫球弱点 ×2.5
+// 瘟疫母巢 v2：悬浮巨球巢穴（参考图构图）——巨球壳体+悬浮发光核心+垂坠触须帘+外围卫星囊+根部尖塔
 function buildPlagueModel(M) {
   const group = new THREE.Group();
   const root = grp(group, 0, 0, 0);
 
-  // ── 主茧：竖立椭圆蠢体，底部宽顶部收窄（organicLoftGeo 沿 Y 放样）──
-  const pod = new THREE.Mesh(organicLoftGeo([
-    { x: 0, y: -0.60, z: 0, rx: 0.55, ry: 0.55 },
-    { x: 0, y: -0.30, z: 0, rx: 0.78, ry: 0.72 },
-    { x: 0, y:  0.10, z: 0, rx: 0.85, ry: 0.75 },
-    { x: 0, y:  0.60, z: 0, rx: 0.72, ry: 0.62 },
-    { x: 0, y:  1.10, z: 0, rx: 0.45, ry: 0.38 },
-    { x: 0, y:  1.45, z: 0, rx: 0.20, ry: 0.16 },
-  ], 22, { refUp: [0, 0, -1], uvU: 3, uvV: 2.5 }), M.chassis);
-  pod.position.y = 1.15;
-  pod.castShadow = true; pod.receiveShadow = true;
-  root.add(pod);
-
-  // ── 表面瘤状突起：随机分布的深色瘤子 ──
-  for (let i = 0; i < 14; i++) {
+  // ── 主球壳：巨大的空心岩壳球（外壳+壳下软体两层，有机不规则）──
+  const shellOuter = new THREE.Mesh(new THREE.SphereGeometry(2.2, 26, 20), M.shell);
+  shellOuter.position.y = 3.4;
+  shellOuter.scale.set(1.0, 0.92, 1.0);
+  root.add(shellOuter);
+  // 壳面凹凸瘤块（随机分布，立体感）
+  for (let i = 0; i < 22; i++) {
     const a = Math.random() * Math.PI * 2;
-    const h = 0.2 + Math.random() * 1.4;
-    const r = 0.72 - Math.abs(h - 0.8) * 0.3;
-    const tu = new THREE.Mesh(new THREE.SphereGeometry(0.10 + Math.random() * 0.10, 7, 6), M.plate);
-    tu.position.set(Math.cos(a) * r, 1.15 + h, Math.sin(a) * r);
-    tu.scale.y = 1.3;
+    const ph = Math.random() * Math.PI;
+    const r = 2.0 + Math.random() * 0.25;
+    const tu = new THREE.Mesh(new THREE.SphereGeometry(0.14 + Math.random() * 0.18, 7, 6), M.flesh);
+    tu.position.set(
+      shellOuter.position.x + Math.sin(ph) * Math.cos(a) * r,
+      shellOuter.position.y + Math.cos(ph) * r * 0.9,
+      shellOuter.position.z + Math.sin(ph) * Math.sin(a) * r
+    );
     tu.castShadow = true;
     root.add(tu);
   }
-
-  // ── 发光裂缝：细长绿光条贴在表面，呼吸脉动（孵化时闪烁）──
+  // 壳面发光纹路：青蓝细缝（贴球面随机弧形短条）
   const cracks = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
-    const h = 0.5 + Math.random() * 0.9;
-    const r = 0.74 - Math.abs(h - 0.8) * 0.28;
-    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45 + Math.random() * 0.3, 0.02), M.eye);
-    crack.position.set(Math.cos(a) * r, 1.15 + h, Math.sin(a) * r);
-    crack.rotation.y = -a;
-    crack.rotation.z = (Math.random() - 0.5) * 0.5;
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const ph = 0.5 + Math.random() * 1.6;
+    const r = 2.24;
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5 + Math.random() * 0.4, 0.03), M.eye);
+    crack.position.set(
+      shellOuter.position.x + Math.sin(ph) * Math.cos(a) * r,
+      shellOuter.position.y + Math.cos(ph) * r,
+      shellOuter.position.z + Math.sin(ph) * Math.sin(a) * r
+    );
+    crack.lookAt(0, shellOuter.position.y, 0);
+    crack.rotation.z = (Math.random() - 0.5) * 0.8;
     root.add(crack);
     cracks.push(crack);
   }
 
-  // ── 底部根须：从底部向四周伸出的锥形根 ──
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5;
-    const len = 1.6 + Math.random() * 1.0;
-    const root2 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, len, 7), M.plate);
-    root2.position.set(Math.cos(a) * len * 0.42, len * 0.18, Math.sin(a) * len * 0.42);
-    root2.rotation.z = -Math.cos(a) * 1.25;
-    root2.rotation.x = Math.sin(a) * 1.25;
-    root2.castShadow = true;
-    root.add(root2);
-  }
+  // ── 前脸破口：朝玩家的发光大洞（核心的窗口，外囊期被膜罩住）──
+  const maw = new THREE.Mesh(new THREE.SphereGeometry(0.95, 18, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.membrane);
+  // 膜罩内表面加发光淡纹（让破口一眼可见）
+  maw.position.set(0, 3.15, 1.75);
+  maw.rotation.x = Math.PI * 0.62;
+  root.add(maw);
 
-  // ── 顶部黏液泡：外囊期唯一可打部位（半透明球壳内包发光紫球）──
-  const bubble = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 16), M.membrane);
-  bubble.position.set(0, 2.85, 0);
-  root.add(bubble);
-  const innerGlow = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), M.core);
-  innerGlow.position.set(0, 2.85, 0);
-  root.add(innerGlow);
-
-  // ── 核心（阶段二才露出）：藏在茧内的紫色能量球 ──
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), M.core);
-  core.position.set(0, 1.35, 0);
+  // ── 悬浮核心：壳内悬浮的发光大球（阶段二破壳后前移变大变亮）──
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.75, 20, 16), M.core);
+  core.position.set(0, 3.3, 0.9);
   core.visible = false;
   root.add(core);
+  // 核心外圈能量环（斜置光环，参考图的能量感）
+  const coreRing = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.045, 8, 40), M.tentacle);
+  coreRing.position.copy(core.position);
+  coreRing.rotation.x = Math.PI / 2.4;
+  coreRing.visible = false;
+  root.add(coreRing);
 
-  // ── 孵化口：底部正面的一张裂口（孵化时闪亮）──
-  const hatchMouth = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.eye);
-  hatchMouth.position.set(0, 0.55, 0.55);
+  // ── 垂坠触须帘：从球壳底部垂下的十数根触须（幕帘感，随风轻摆）──
+  const tendrils = [];
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+    const r = 1.3 + Math.random() * 0.7;
+    const len = 1.4 + Math.random() * 1.6;
+    const tend = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, len, 7), M.tentacle);   // 加粗：远看可见
+    tend.position.set(Math.cos(a) * r, 3.0 - len / 2, Math.sin(a) * r);
+    tend.rotation.z = -Math.cos(a) * 0.15;
+    tend.rotation.x = Math.sin(a) * 0.15;
+    tend.castShadow = true;
+    root.add(tend);
+    tendrils.push({ mesh: tend, baseX: tend.position.x, baseZ: tend.position.z, phase: Math.random() * 6.28, baseRotZ: tend.rotation.z, baseRotX: tend.rotation.x });
+  }
+
+  // ── 外围卫星囊：2-3 个悬浮小球（与主球同族，各自带小核心）──
+  const satellites = [];
+  [[-3.6, 2.6, 1.2, 0.8], [3.4, 3.4, -0.9, 0.65], [0.6, 5.6, -2.4, 0.5]].forEach(function (s) {
+    const g = new THREE.Group();
+    g.position.set(s[0], s[1], s[2]);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(s[3], 14, 12), M.shell);
+    g.add(body);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(s[3] * 0.45, 10, 8), M.core);
+    g.add(inner);
+    for (let k = 0; k < 3; k++) {
+      const tl = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.05, 0.5 + Math.random() * 0.4, 6), M.tentacle);
+      const ta = Math.random() * Math.PI * 2;
+      tl.position.set(Math.cos(ta) * s[3] * 0.7, -s[3] * 0.7, Math.sin(ta) * s[3] * 0.7);
+      g.add(tl);
+    }
+    root.add(g);
+    satellites.push({ group: g, baseY: s[1], phase: Math.random() * 6.28 });
+  });
+
+  // ── 底部尖塔群：从地面竖起的岩石尖塔（巢穴基座，参考图尖峰）──
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + Math.random() * 0.4;
+    const r = 2.6 + Math.random() * 1.6;
+    const h = 0.8 + Math.random() * 1.8;
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.4, h, 6), M.shell);
+    spire.position.set(Math.cos(a) * r, h / 2, Math.sin(a) * r);
+    spire.rotation.z = -Math.cos(a) * 0.12;
+    spire.rotation.x = Math.sin(a) * 0.12;
+    spire.castShadow = true;
+    root.add(spire);
+  }
+
+  // ── 孵化口：底部正前的裂口（孵化时闪亮）──
+  const hatchMouth = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.eye);
+  hatchMouth.position.set(0, 0.9, 1.4);
   hatchMouth.rotation.x = Math.PI;
   root.add(hatchMouth);
 
   group.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
   return {
-    group: group, root: root, pod: pod,
-    bubble: bubble, innerGlow: innerGlow, core: core,
+    group: group, root: root,
+    bubble: maw, innerGlow: core, core: core, coreRing: coreRing,
     cracks: cracks, hatchMouth: hatchMouth,
+    tendrils: tendrils, satellites: satellites, shellOuter: shellOuter,
   };
 }
 
@@ -4266,8 +4309,8 @@ function spawnEnemy(type) {
   if (plague) {
     hitboxes.length = 0;
     // 外囊期：只有顶部黏液泡可打（挂在 bubble 位置）；核心期：核心球可打（弱点 ×2.5）
-    hitboxes.push({ part: rig.bubble, w: 1.3, h: 1.3, d: 1.3, y: 2.85 - rig.bubble.position.y, mul: 1, shell: true });
-    hitboxes.push({ part: rig.core, w: 1.0, h: 1.0, d: 1.0, y: 1.35 - rig.core.position.y, mul: 2.5, weak: true });
+    hitboxes.push({ part: rig.bubble, w: 1.5, h: 1.5, d: 1.5, y: 3.15 - rig.bubble.position.y, z: 1.75, mul: 1, shell: true });
+    hitboxes.push({ part: rig.core, w: 1.3, h: 1.3, d: 1.3, y: 3.3 - rig.core.position.y, z: 0.9, mul: 2.5, weak: true });
   }
   if (type === 'flamer') hitboxes.push({ part: rig.torso, w: 0.36, h: 0.52, d: 0.14, y: 0.36, z: 0.17, mul: 1, fuel: true });   // 背后的油罐
   // 用不可见的简单盒子做命中判定，比对几十个装甲小件做射线快得多，判定也更稳
@@ -9047,13 +9090,23 @@ function updatePlague(e, dist, dt) {
       for (let i = 0; i < hatchN && minions + i < cap; i++) {
         const t = P2.hatchTypes[Math.floor(Math.random() * P2.hatchTypes.length)];
         const m = spawnEnemy(stage2 && Math.random() < 0.3 ? 'boomer' : t);
-        if (stage2 && Math.random() < 0.3) {          // 毒爆兵：绿色自爆兵
-          m.mats.chassis.color.setHex(0x4a8e3a);
-          m.mats.plate.color.setHex(0x2a4a1a);
+        // 虫族护卫外观：所有孵化小怪改虫壳蓝紫涂装 + 背部虫刺（一眼与普通兵区分）
+        m.mats.chassis.color.setHex(0x3a5e8e);
+        m.mats.plate.color.setHex(0x1a2638);
+        m.mats.eye = emissive(0x0a1226, 0x5ab8ff, 3.4, 0.2, 0.3);   // 冰蓝复眼
+        m.mats.belt.color.setHex(0x8ab8ff);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 6), m.mats.plate);
+        spike.position.set(0, 0.52, -0.10);
+        spike.rotation.x = -0.5;
+        m.rig.torso.add(spike);
+        const spike2 = spike.clone(); spike2.position.set(0.08, 0.48, -0.08); spike2.rotation.z = -0.3; m.rig.torso.add(spike2);
+        const spike3 = spike.clone(); spike3.position.set(-0.08, 0.48, -0.08); spike3.rotation.z = 0.3; m.rig.torso.add(spike3);
+        if (stage2 && Math.random() < 0.3) {          // 毒爆兵：更深色 + 绿色发光罐
+          m.mats.chassis.color.setHex(0x2a3a52);
         }
         placeSummonedMinion(m, e, 2.5);
         m.summoned = true;
-        spawnDeathBurst(new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z), 0x7adc3a);
+        spawnDeathBurst(new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z), 0x5ab8ff);
       }
       SFX.summon();
       rig.hatchMouth.material.emissiveIntensity = 5;    // 孵化口闪亮
@@ -9080,12 +9133,13 @@ function updatePlague(e, dist, dt) {
     addTrauma(0.8);
     hitstop = 0.2;
     SFX.explode(0.8); SFX.chime();
-    rig.bubble.visible = false;
+    rig.bubble.visible = false;                        // 前脸膜罩消失，露出核心
     rig.innerGlow.visible = false;
     rig.core.visible = true;
+    if (rig.coreRing) rig.coreRing.visible = true;
     e.plaguePoisonTimer = 0;                          // 立即刷一轮毒区
-    notice('外囊破了！核心暴露——弱点伤害 ×2.5！', '#c08aff');
-    banner('核心暴露', '#c08aff');
+    notice('外囊破了！核心暴露——弱点伤害 ×2.5！', '#5ab8ff');
+    banner('核心暴露', '#5ab8ff');
   }
 
   // ── 濒死：核心血 <25% 疯狂孵化；<10% 自爆 ──
@@ -9153,7 +9207,7 @@ function refreshPoisonZones(e, scale) {
     const x = Math.max(-ARENA + 2, Math.min(ARENA - 2, e.pos.x + Math.cos(a) * r));
     const z = Math.max(-ARENA + 2, Math.min(ARENA - 2, e.pos.z + Math.sin(a) * r));
     const R = P2.poisonRadius * scale;
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(R, 26), new THREE.MeshBasicMaterial({ color: 0x4a8e3a, transparent: true, opacity: 0.42, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(R, 26), new THREE.MeshBasicMaterial({ color: 0x3a5e8e, transparent: true, opacity: 0.44, depthWrite: false, blending: THREE.AdditiveBlending }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0.04, z);
     scene.add(mesh);
@@ -10358,11 +10412,25 @@ function animateEnemy(e, dt) {
   }
 
   if (e.type === 'plague') {
-    // 瘟疫母巢：固定不动。裂缝呼吸脉动 + 黏液泡飘浮 + 孵化口呼吸 + 核心暴露后核心脉动（脉动逻辑在 updatePlague 里，这里只做视觉微动）
-    rig.pod.position.y = 1.15 + Math.sin(now * 1.3) * 0.04;
-    rig.bubble.position.y = 2.85 + Math.sin(now * 1.8) * 0.06;
-    rig.innerGlow.position.y = rig.bubble.position.y;
-    if (rig.core.visible) rig.core.scale.setScalar(1 + Math.sin(now * 4) * 0.05);
+    // 瘟疫母巢：固定不动。壳体呼吸悬浮、触须幕帘轻摆、卫星囊漂浮、核心脉动与光环节奏旋转
+    rig.shellOuter.position.y = 3.4 + Math.sin(now * 1.1) * 0.08;
+    rig.tendrils.forEach(function (t) {
+      t.mesh.rotation.z = t.baseRotZ + Math.sin(now * 1.4 + t.phase) * 0.09;
+      t.mesh.rotation.x = t.baseRotX + Math.cos(now * 1.2 + t.phase) * 0.09;
+    });
+    rig.satellites.forEach(function (s) {
+      s.group.position.y = s.baseY + Math.sin(now * 0.9 + s.phase) * 0.22;
+      s.group.rotation.y = now * 0.3 + s.phase;
+    });
+    rig.cracks.forEach(function (c, i) {
+      c.material.emissiveIntensity = 2.4 + Math.sin(now * 2.0 + i * 1.3) * 1.0;
+    });
+    rig.bubble.position.y = 3.15 + Math.sin(now * 1.6) * 0.05;
+    if (rig.core.visible) {
+      rig.core.scale.setScalar(1 + Math.sin(now * 3.6) * 0.06);
+      rig.coreRing.rotation.z = now * 1.1;
+      rig.coreRing.material.emissiveIntensity = 1.6 + Math.sin(now * 3) * 0.5;
+    }
     return;
   }
   if (e.type === 'dino') {
