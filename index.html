@@ -6751,36 +6751,147 @@ function navCellAt(x, z) {
 function buildLandmarks() {
   if (landmarksBuilt) return;
   landmarksBuilt = true;
-  // 车场（东象限）：两辆废弃卡车，朝向随机，油漆擦旧
+  // 车辆共用材质：轮胎带轮㨣、锈迹贴图让漆面不均匀
+  const TIRE_MAT = std(0x1a1b1e, 0.92, 0.0);
+  const HUB_MAT = std(0x8a9096, 0.4, 0.7);
+  const RUST_TEX = canvasTex(128, 128, function (g, w, h) {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = 'rgba(120,70,38,' + (0.08 + Math.random() * 0.16).toFixed(2) + ')';
+      g.beginPath();
+      g.ellipse(Math.random() * w, Math.random() * h, 3 + Math.random() * 14, 2 + Math.random() * 8, Math.random() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  function rustedMat(color) {
+    const m = std(color, 0.62, 0.25);
+    m.map = withRepeat(RUST_TEX, 1.6, 1.6);
+    return m;
+  }
+  // 车轮：轮胎 + 轮㨣（更拟物：外露的轮子有厚度和轮辐盘）
+  function wheel(r, wid) {
+    const g = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, wid, 14), TIRE_MAT);
+    tire.rotation.z = Math.PI / 2;
+    tire.castShadow = true;
+    g.add(tire);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, wid + 0.04, 10), HUB_MAT);
+    hub.rotation.z = Math.PI / 2;
+    g.add(hub);
+    return g;
+  }
+  // 货车：底盘大梁 + 驾驶室（斜挡风玻璃、格栅、大灯）+ 货厢（竖棱、后门缝）+ 车轮 + 排气管
   function truck(x, z, rot, cabColor) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot;
-    const cabM = std(cabColor, 0.62, 0.25);
-    const bedM = std(0x6e7378, 0.8, 0.3);
-    const wheelM = std(0x17181a, 0.95, 0.0);
-    const bed = new THREE.Mesh(roundedBoxGeo(2.6, 1.05, 5.6, 0.12), bedM); bed.position.set(0, 1.05, -0.7); bed.castShadow = true; bed.receiveShadow = true; g.add(bed);
-    const cab = new THREE.Mesh(roundedBoxGeo(2.5, 1.6, 2.1, 0.16), cabM); cab.position.set(0, 1.35, 2.6); cab.castShadow = true; cab.receiveShadow = true; g.add(cab);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.6, 0.08), std(0x1a3038, 0.15, 0.6)); glass.position.set(0, 1.85, 3.6); g.add(glass);
-    [[-1.15, -1.9], [1.15, -1.9], [-1.15, 1.5], [1.15, 1.5], [-1.15, 3.0], [1.15, 3.0]].forEach(function (p) {
-      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.36, 12), wheelM);
-      w.rotation.z = Math.PI / 2; w.position.set(p[0], 0.52, p[1]); w.castShadow = true; g.add(w);
+    const cabM = rustedMat(cabColor);
+    const bedM = rustedMat(0x6e7378);
+    // 底盘大梁：车底压暗一条，把轮子“挂”在车上而不是悬浮
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.28, 7.6), std(0x26282c, 0.85, 0.3));
+    chassis.position.set(0, 0.52, 0.3); g.add(chassis);
+    // 货厢：带竖棱的厢式车斗（棱用细长条拼，铁皮车厢的剪影）
+    const bed = new THREE.Mesh(roundedBoxGeo(2.6, 1.55, 5.0, 0.08), bedM);
+    bed.position.set(0, 1.5, -1.0); bed.castShadow = true; bed.receiveShadow = true; g.add(bed);
+    for (let i = -2; i <= 2; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.35, 0.09), std(0x5d6368, 0.75, 0.3));
+      rib.position.set(0, 1.5, -1.0 + i * 0.95); g.add(rib);
+    }
+    // 货厢顶盖和后门缝
+    const bedTop = new THREE.Mesh(new THREE.BoxGeometry(2.66, 0.06, 5.06), std(0x4a4f55, 0.8, 0.3));
+    bedTop.position.set(0, 2.3, -1.0); bedTop.castShadow = true; g.add(bedTop);
+    const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.05, 0.06), std(0x33363a, 0.9, 0.2));
+    doorSeam.position.set(0, 1.5, 1.52); g.add(doorSeam);
+    // 驾驶室：主体 + 斜挡风玻璃（发动机盖低一截，形成车头轮天）
+    const hood = new THREE.Mesh(roundedBoxGeo(2.35, 0.85, 1.5, 0.12), cabM);
+    hood.position.set(0, 1.28, 2.55); hood.castShadow = true; hood.receiveShadow = true; g.add(hood);
+    const cabin = new THREE.Mesh(roundedBoxGeo(2.4, 1.15, 1.15, 0.12), cabM);
+    cabin.position.set(0, 1.95, 1.85); cabin.castShadow = true; cabin.receiveShadow = true; g.add(cabin);
+    // 斜挡风玻璃：倾角与车顶相接，不再是悬空的立片
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.78, 0.07), std(0x16242e, 0.12, 0.65));
+    windshield.position.set(0, 2.12, 2.42);
+    windshield.rotation.x = -0.32;
+    g.add(windshield);
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 0.9), std(0x16242e, 0.12, 0.65));
+    sideGlass.position.set(1.2, 2.08, 1.9); g.add(sideGlass);
+    const sideGlass2 = sideGlass.clone(); sideGlass2.position.x = -1.2; g.add(sideGlass2);
+    // 前格栅 + 大灯 + 保险杠：车头的“脸”
+    const grill = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.42, 0.1), std(0x2a2d31, 0.6, 0.5));
+    grill.position.set(0, 1.18, 3.28); g.add(grill);
+    const lampM = std(0xd9d9c9, 0.3, 0.2);
+    [[0.85], [-0.85]].forEach(function (p) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.22, 0.08), lampM);
+      lamp.position.set(p[0], 1.2, 3.3); g.add(lamp);
     });
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.22, 0.18), std(0x33363a, 0.7, 0.4));
+    bumper.position.set(0, 0.82, 3.3); g.add(bumper);
+    // 车轮：前轴在驾驶室下，后双轴在货厢下
+    const wheels = [];
+    [[-1.25, 2.4, 0.56], [1.25, 2.4, 0.56], [-1.25, -1.4, 0.62], [1.25, -1.4, 0.62], [-1.25, -2.6, 0.62], [1.25, -2.6, 0.62]].forEach(function (p) {
+      const w = wheel(p[2], 0.4);
+      w.position.set(p[0], p[2], p[1]);
+      g.add(w);
+      wheels.push(w);
+    });
+    // 挡泥板：包住后轮，铁皮弧形轮廓
+    [[-1.25, -1.4], [1.25, -1.4]].forEach(function (p) {
+      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 2.4), std(0x4a4f55, 0.8, 0.3));
+      fender.position.set(p[0] * 1.04, 2.05, p[1]); g.add(fender);
+    });
+    // 排气管：驾驶室背后竖起一根
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 8), std(0x3d4045, 0.5, 0.6));
+    exhaust.position.set(1.15, 1.9, 1.15); exhaust.castShadow = true; g.add(exhaust);
     scene.add(g);
-    colliders.push(new THREE.Box3().setFromObject(g)); worldMeshes.push(bed); worldMeshes.push(cab);
+    colliders.push(new THREE.Box3().setFromObject(g)); worldMeshes.push(bed); worldMeshes.push(cabin); worldMeshes.push(hood);
   }
   truck(20.5, -8.0, 0.5, 0x7a4a3a);
   truck(26.0, 12.0, 2.2, 0x4a6a5a);
-  // 警车（车场一角）：蓝漆白顶 + 车顶灯条，灯条随雷雨/战斗闪
+  // 警车：三箱式轿车剪影（低车身+发动机盖+座舱+尾箱）、白门、车顶灯条、黑白轮胎
   const cop = new THREE.Group(); cop.position.set(14.0, 0, 18.0); cop.rotation.y = 1.1;
-  const copBody = new THREE.Mesh(roundedBoxGeo(2.1, 0.72, 4.6, 0.14), std(0x2e4a6e, 0.5, 0.45)); copBody.position.set(0, 0.62, 0); copBody.castShadow = true; copBody.receiveShadow = true; cop.add(copBody);
-  const copCab = new THREE.Mesh(roundedBoxGeo(1.9, 0.62, 2.0, 0.12), std(0xd8dde2, 0.5, 0.4)); copCab.position.set(0, 1.22, 0.4); copCab.castShadow = true; cop.add(copCab);
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.34), std(0x22242a, 0.4, 0.3)); bar.position.set(0, 1.62, 0.4); cop.add(bar);
-  const led = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.26), new THREE.MeshStandardMaterial({ color: 0x3a4a6e, emissive: 0x4a6ec4, emissiveIntensity: 0.0 })); led.position.set(0, 1.72, 0.4); cop.add(led);
-  [[-0.95, -1.55], [0.95, -1.55], [-0.95, 1.55], [0.95, 1.55]].forEach(function (p) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 12), std(0x17181a, 0.95, 0));
-    w.rotation.z = Math.PI / 2; w.position.set(p[0], 0.4, p[1]); cop.add(w);
+  const bluePaint = std(0x2e4a6e, 0.45, 0.5);
+  const whitePaint = std(0xd8dde2, 0.45, 0.4);
+  const darkGlass = std(0x141f2a, 0.1, 0.7);
+  // 底盘与低车身
+  const copBase = new THREE.Mesh(roundedBoxGeo(2.1, 0.55, 4.6, 0.14), bluePaint);
+  copBase.position.set(0, 0.58, 0); copBase.castShadow = true; copBase.receiveShadow = true; cop.add(copBase);
+  // 发动机盖（前）与尾箱（后）低一截，中间座舱高——三箱轿车的剪影
+  const copHood = new THREE.Mesh(roundedBoxGeo(2.0, 0.35, 1.3, 0.1), bluePaint);
+  copHood.position.set(0, 1.0, 1.6); copHood.castShadow = true; cop.add(copHood);
+  const copTrunk = new THREE.Mesh(roundedBoxGeo(2.0, 0.4, 1.1, 0.1), bluePaint);
+  copTrunk.position.set(0, 1.02, -1.75); copTrunk.castShadow = true; cop.add(copTrunk);
+  // 座舱：白顶（警车涂装：白车门白顶蓝车身）
+  const copCabin = new THREE.Mesh(roundedBoxGeo(1.9, 0.55, 2.2, 0.12), whitePaint);
+  copCabin.position.set(0, 1.18, 0.1); copCabin.castShadow = true; cop.add(copCabin);
+  // 前后挡风玻璃都斜（轿车轮廓的关镀剪影件）
+  const copWS = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.55, 0.06), darkGlass);
+  copWS.position.set(0, 1.28, 1.15); copWS.rotation.x = -0.42; cop.add(copWS);
+  const copRW = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.5, 0.06), darkGlass);
+  copRW.position.set(0, 1.26, -0.95); copRW.rotation.x = 0.42; cop.add(copRW);
+  // 白车门贴片（蓝白涂装的“白门”）
+  [[0.98], [-0.98]].forEach(function (p) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.5, 1.5), whitePaint);
+    door.position.set(p[0], 0.82, -0.1); cop.add(door);
+  });
+  // 车顶灯条：底座 + 红蓝两段发光条（EMP 时闪）
+  const barBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 0.36), std(0x22242a, 0.4, 0.3));
+  barBase.position.set(0, 1.5, 0.1); cop.add(barBase);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.28), new THREE.MeshStandardMaterial({ color: 0x3a4a6e, emissive: 0x4a6ec4, emissiveIntensity: 0.0 }));
+  led.position.set(0, 1.58, 0.1); cop.add(led);
+  // 车灯与保险杠
+  const copLampM = std(0xe4e6d8, 0.25, 0.2);
+  [[0.7], [-0.7]].forEach(function (p) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.06), copLampM);
+    lamp.position.set(p[0], 0.92, 2.28); cop.add(lamp);
+  });
+  const copBumper = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.14), std(0x33363a, 0.6, 0.4));
+  copBumper.position.set(0, 0.52, 2.3); cop.add(copBumper);
+  // 车轮：轿车轮小且轮距准（前轮转角微微外八，像停下没回正）
+  [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]].forEach(function (p) {
+    const w = wheel(0.42, 0.3);
+    w.position.set(p[0], 0.42, p[1]);
+    w.rotation.y = (p[1] > 0 ? 0.12 : 0);
+    cop.add(w);
   });
   scene.add(cop);
-  colliders.push(new THREE.Box3().setFromObject(cop)); worldMeshes.push(copBody); worldMeshes.push(copCab);
+  colliders.push(new THREE.Box3().setFromObject(cop)); worldMeshes.push(copBase); worldMeshes.push(copCabin);
   landmarks.lights.push(led);
   // 集装箱堆场（西象限）：三堆高堆，颜色从锈红到蓝绿，几堆叠两层
   [[-30.0, -14.0, 0.35, 0xb45a3a, 1], [-30.5, 2.0, 2.6, 0x3a6e5a, 2], [-16.0, 26.0, 1.2, 0x3a5a8e, 1]].forEach(function (d) {
