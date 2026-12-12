@@ -1871,7 +1871,33 @@ function addCrate(w, h, d, x, z, mat, y) {
   const box = new THREE.Box3().setFromObject(mesh);
   colliders.push(box);
   worldMeshes.push(mesh);
+  // 可破坏掩体：HP 350，火箭筒/爆炸类伤害可击碎（碎裂粒子 + 碰撞体移除）
+  if (h >= 1.2 && y === undefined) {
+    const cover = { mesh: mesh, box: box, x: x, z: z, hp: 350, maxHp: 350, kind: 'crate' };
+    box.userData = { cover: cover };
+    mesh.userData.cover = cover;
+    breakables.push(cover);
+  }
   return mesh;
+}
+// 可破坏掩体池：受爆炸伤害破碎
+const breakables = [];
+function damageBreakables(x, z, R, dmg) {
+  for (let i = breakables.length - 1; i >= 0; i--) {
+    const c = breakables[i];
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d > R) continue;
+    c.hp -= dmg * Math.max(0.4, 1 - d / R);
+    if (c.hp <= 0) {
+      scene.remove(c.mesh);
+      let k = colliders.indexOf(c.box); if (k >= 0) colliders.splice(k, 1);
+      k = worldMeshes.indexOf(c.mesh); if (k >= 0) worldMeshes.splice(k, 1);
+      spawnImpact(new THREE.Vector3(c.x, 0.6, c.z), null, 0xa88a5a, 14);   // 木屑飞溅
+      SFX.explode(0.25);
+      breakables.splice(i, 1);
+      buildNav();
+    }
+  }
 }
 
 const COVER = [
@@ -1918,7 +1944,7 @@ CRATE_MAT.map = CRATE_TEX;
   addCrate(c[2], c[2], c[2], c[0], c[1], CRATE_MAT, c[3] + c[2] / 2);
 });
 
-const BARREL_MATS = { red: std(0xa8322d, 0.5, 0.35), blue: std(0x2f5d8c, 0.5, 0.35) };
+const BARREL_MATS = { red: std(0xa8322d, 0.5, 0.35), blue: std(0x2f5d8c, 0.5, 0.35), cyan: std(0x3a9ab4, 0.45, 0.4), emp: std(0x8a7ab8, 0.4, 0.5) };
 const BARREL_BAND = std(0x3a3f45, 0.4, 0.8);
 const EXP_BAND = emissive(0x3a2a00, 0xffb020, 1.3, 0.4, 0.2);   // 红桶中段一圈黄色警示带
 const barrels = [];        // 可打爆的红桶
@@ -1931,9 +1957,11 @@ function addBarrel(x, z, color) {
     cyl(0.395, 0.395, 0.07, 16, BARREL_BAND, 0, 0.25, 0),
     cyl(0.395, 0.395, 0.07, 16, BARREL_BAND, 0, 0.85, 0),
     cyl(0.30, 0.30, 0.02, 16, BARREL_BAND, 0, 1.11, 0));
-  const explosive = color === 'red';
+  const explosive = color === 'red' || color === 'cyan' || color === 'emp';
   if (explosive) {
-    g.add(cyl(0.386, 0.386, 0.14, 16, EXP_BAND, 0, 0.55, 0));
+    const bandColor = color === 'red' ? 0xffb020 : color === 'cyan' ? 0x7fe8ff : 0xc0a8ff;
+    const bandM = emissive(0x0a1622, bandColor, 1.5, 0.4, 0.2);
+    g.add(cyl(0.386, 0.386, 0.14, 16, bandM, 0, 0.55, 0));
     g.add(rbox(0.16, 0.22, 0.03, std(0xf4d35e, 0.6, 0.1), 0, 0.55, -0.385));   // 正面警示牌
   }
   scene.add(g);
@@ -1942,7 +1970,7 @@ function addBarrel(x, z, color) {
   const box = new THREE.Box3(new THREE.Vector3(x - 0.38, 0, z - 0.38), new THREE.Vector3(x + 0.38, 1.1, z + 0.38));
   colliders.push(box);
   if (explosive) {
-    const b = { group: g, body: body, box: box, x: x, z: z, hp: CFG.barrel.health, dead: false, fuse: -1 };
+    const b = { group: g, body: body, box: box, x: x, z: z, hp: CFG.barrel.health, dead: false, fuse: -1, type: color };
     box.userData = { barrel: b };
     body.userData.barrel = b;
     barrels.push(b);
@@ -1968,11 +1996,55 @@ function explodeBarrel(b) {
   let k = colliders.indexOf(b.box); if (k >= 0) colliders.splice(k, 1);
   k = worldMeshes.indexOf(b.body); if (k >= 0) worldMeshes.splice(k, 1);
   const dmg = CFG.barrel.damage + waveIndex * (CFG.barrel.damagePerWave || 10);
-  explodeAt(b.x, 0.6, b.z, CFG.barrel.radius, dmg, 48);
+  // 三色桶：红桶爆炸 / 冰冻桶放冷冻雾 / EMP 桶放脉冲
+  if (b.type === 'cyan') {
+    // 冷冻雾：5 米内玩家与敌兵全部冻结减速 3 秒
+    spawnDeathBurst(new THREE.Vector3(b.x, 0.8, b.z), 0x9fdcff);
+    SFX.chime();
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (Math.hypot(e.pos.x - b.x, e.pos.z - b.z) < 5) { e.frostT = 3; e.stunT = Math.max(e.stunT || 0, 1.2); }
+    }
+    if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < 5 && player.alive) player.frostT = 3;
+    notice('冰冻桶炸了！冷雾冻住周围目标', '#9fdcff');
+  } else if (b.type === 'emp') {
+    // EMP 桶：脉冲击晕周围敌人并打碎精英护盾
+    cardEffectEMPAt(b.x, b.z, 6);
+    notice('EMP 桶炸了！周围敌人眩晕，护盾被击碎', '#c0a8ff');
+  } else {
+    explodeAt(b.x, 0.6, b.z, CFG.barrel.radius, dmg, 48);
+  }
   addTrauma(0.32);
   buildNav();
   rebuildFlow(focusPos().x, focusPos().z);
 }
+// EMP 桶用：指定圆心的 EMP 冲击波（复用卡片逻辑，中心可变）
+function cardEffectEMPAt(x, z, R) {
+  const ring = new THREE.Mesh(SHOCK_GEO, new THREE.MeshBasicMaterial({ color: 0x4dd0ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, 0.5, z);
+  scene.add(ring);
+  shockwaves.push({ mesh: ring, x: x, y: 0.5, z: z, r: 0.8, maxR: R, hit: false });
+  SFX.rail();
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead) continue;
+    const d = Math.hypot(e.pos.x - x, e.pos.z - z);
+    if (d > R) continue;
+    e.stunT = 1.6;
+    e.meleeWindup = 0;
+    if (e.shieldHp > 0) e.shieldHp = 0;            // EMP 打碎精英护盾
+    if (e.judgeShield > 0) e.judgeShield = 0;
+    if (e.rig.shieldBubble) e.rig.shieldBubble.visible = false;
+    const dx2 = e.pos.x - x, dz2 = e.pos.z - z;
+    const dl = Math.hypot(dx2, dz2) || 1;
+    e.vel.x += (dx2 / dl) * 10;
+    e.vel.z += (dz2 / dl) * 10;
+    damageEnemy(e, 30, false);
+  }
+}
+// 沼气殉爆防连锁锁（同一波爆炸只触发一次）
+let gasChainLock = false;
 // 范围伤害：敌人按距离衰减（最低保留 40% 高额保底伤 + 爆炸冲击波与击退踉跄），玩家靠近也吃伤害，并引爆附近红桶
 function explodeAt(x, y, z, R, dmg, playerDmg, fromPlayer) {
   spawnExplosion(x, y, z);
@@ -1995,6 +2067,31 @@ function explodeAt(x, y, z, R, dmg, playerDmg, fromPlayer) {
   }
   const dP = Math.hypot(player.pos.x - x, player.pos.z - z);
   if (dP < R && player.alive) damagePlayer(pd * Math.max(0.3, 1 - dP / R) * 0.7, new THREE.Vector3(x, 0, z), 'blast');
+  damageBreakables(x, z, R, dmg);   // 可破坏掩体（板条箱 HP 350）受爆炸破碎
+  // 沼气殉爆：爆炸波及毒区或沼泽湖区 → 全区瞬间爆燃（25 伤+点燃 3s）
+  const gasHit = plaguePoisonPatches.some(function (p) { return Math.hypot(p.x - x, p.z - z) < p.r + R * 0.5; })
+    || (modes.swamp && swampZones.some(function (p) { return Math.hypot(p.x - x, p.z - z) < p.r + R * 0.5; }));
+  if (gasHit && !gasChainLock) {
+    gasChainLock = true;
+    setTimeout(function () { gasChainLock = false; }, 800);   // 防连锁死循环
+    let burnX = x, burnZ = z;
+    if (plaguePoisonPatches.length) { const p0 = plaguePoisonPatches.reduce(function (a, b) { return Math.hypot(a.x-x,a.z-z) < Math.hypot(b.x-x,b.z-z) ? a : b; }); burnX = p0.x; burnZ = p0.z; }
+    else if (swampZones.length) { const p0 = swampZones.reduce(function (a, b) { return Math.hypot(a.x-x,a.z-z) < Math.hypot(b.x-x,b.z-z) ? a : b; }); burnX = p0.x; burnZ = p0.z; }
+    const burnPatch = new THREE.Mesh(new THREE.CircleGeometry(4.5, 26), new THREE.MeshBasicMaterial({ color: 0x7adc3a, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+    burnPatch.rotation.x = -Math.PI / 2;
+    burnPatch.position.set(burnX, 0.06, burnZ);
+    scene.add(burnPatch);
+    napalmPatches.push({ x: burnX, z: burnZ, r: 4.5, life: 3, mesh: burnPatch, dmgMul: 0.7 });
+    spawnExplosion(burnX, 0.6, burnZ);
+    addTrauma(0.4);
+    SFX.explode(0.7);
+    notice('沼气殉爆！', '#7adc3a');
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (Math.hypot(e.pos.x - burnX, e.pos.z - burnZ) < 6) { damageEnemy(e, 25, false); e.burnT = Math.max(e.burnT || 0, 3); }
+    }
+    if (Math.hypot(player.pos.x - burnX, player.pos.z - burnZ) < 5 && player.alive) { damagePlayer(25, new THREE.Vector3(burnX, 0, burnZ), 'fire'); player.burnT = 3; }
+  }
   enemies.slice().forEach(function (e) {
     if (e.dead) return;
     // 瘟疫母巢免疫自己孵化的小怪爆炸（自爆兵/毒爆兵炸不到它）
@@ -2053,7 +2150,9 @@ function restoreBarrels() {
 }
 [[-6, -30, 'red'], [-5, -31.2, 'red'], [27, 12, 'blue'], [28, 13.2, 'blue'],
  [-34, -18, 'red'], [12, 36, 'blue'], [-16, 3.4, 'red'], [16, -3.5, 'red'], [4, 20, 'red'], [-4, -20, 'red'],
- [26, 30, 'blue'], [-26, -30, 'blue']].forEach(function (b) { addBarrel(b[0], b[1], b[2]); });
+ [26, 30, 'blue'], [-26, -30, 'blue'],
+ [-12, -16, 'cyan'], [-11, -17.2, 'cyan'], [20, 24, 'cyan'], [-30, 14, 'cyan'],
+ [14, -24, 'emp'], [-24, 22, 'emp'], [8, 14, 'emp']].forEach(function (b) { addBarrel(b[0], b[1], b[2]); });
 
 // ─────────────────────────────────────────────────────────────
 // 二层平台：1.8 米高，带 0.3 米一级的楼梯（玩家和敌人都能走上去），外沿半人高护墙。
@@ -2093,6 +2192,82 @@ function addPlatform(cx, cz, stairDir) {
 }
 addPlatform(-28, 8, 1);
 addPlatform(28, -14, -1);
+
+// ── F2 悬空钢架连廊（+3.2m 夹层）：南北对称，折返铁梯上下，与集装箱顶衔接 ──
+const CATWALK_MAT = std(0x5a626e, 0.72, 0.35);
+const CATWALK_RAIL = std(0x8a939e, 0.55, 0.5);
+function addCatwalk(x, z, w, d, stairSide) {
+  // 支撑钢架立柱（四角+中间）
+  [[-w/2+0.4, -d/2+0.4], [w/2-0.4, -d/2+0.4], [-w/2+0.4, d/2-0.4], [w/2-0.4, d/2-0.4], [0, 0]].forEach(function (p) {
+    const col = addBox(0.5, 3.2, 0.5, x + p[0], z + p[1], CATWALK_MAT);
+    col.receiveShadow = true;
+  });
+  // 平台板（3.2m 高，厚 0.25）
+  const slab = addBox(w, 0.25, d, x, z, CATWALK_MAT, 3.2 - 0.125);
+  slab.receiveShadow = true;
+  markWalkable();
+  // 护栏：三条边（楼梯侧留空），栏杆 1m 高、立柱间横杆
+  const railY = 3.2 + 0.55;
+  [[0.12, d, x - w/2 + 0.06, z], [0.12, d, x + w/2 - 0.06, z], [w, 0.12, x, z - d/2 + 0.06]].forEach(function (p) {
+    addBox(p[0], 1.0, p[1], p[2], p[3], CATWALK_RAIL, railY);
+  });
+  // 折返铁梯：两段（0→1.6→3.2），中转小平台
+  const sx = stairSide > 0 ? x + w/2 - 0.9 : x - w/2 + 0.9;
+  // 中转平台 1.6m
+  const mid = addBox(2.0, 0.2, 2.0, sx + stairSide * 1.8, z, CATWALK_MAT, 1.6 - 0.1);
+  mid.receiveShadow = true;
+  markWalkable();
+  // 第一段梯：0→1.6（5 级 × 0.32）
+  for (let i = 0; i < 5; i++) {
+    const h = 0.32 * (i + 1);
+    const st = addBox(1.4, h, 0.8, sx + stairSide * 1.8, z - 1.6 + 0.4 * i * (stairSide > 0 ? 1 : -1) * -1, STEP_MAT, h / 2);
+    st.receiveShadow = true;
+  }
+  // 第二段梯：1.6→3.2（反向折返）
+  for (let i = 0; i < 5; i++) {
+    const h = 1.6 + 0.32 * (i + 1);
+    const st = addBox(1.4, h, 0.8, sx, z - 1.6 + 0.4 * i * (stairSide > 0 ? -1 : 1) * -1, STEP_MAT, h / 2);
+    st.receiveShadow = true;
+  }
+}
+// 南北对称两条连廊：南 (0, 20)、北 (0, -24)，各 14×5m，楼梯朝外
+addCatwalk(0, 20, 14, 5, 1);
+addCatwalk(0, -24, 14, 5, -1);
+
+// ── F3 中央双层控制塔（+3.2 / +6.5m）：狙击兵常驻点，高风险视野全开 ──
+function addCommandTower(cx, cz) {
+  // 塔基柱 ×4（6.5m）
+  [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]].forEach(function (p) {
+    addBox(0.6, 6.5, 0.6, cx + p[0], cz + p[1], CATWALK_MAT);
+  });
+  // 第一层平台（3.2m）+ 第二层平台（6.5m，小一号）
+  const slab1 = addBox(7, 0.25, 7, cx, cz, CATWALK_MAT, 3.2 - 0.125);
+  slab1.receiveShadow = true;
+  markWalkable();
+  const slab2 = addBox(5, 0.25, 5, cx, cz, CATWALK_MAT, 6.5 - 0.125);
+  slab2.receiveShadow = true;
+  markWalkable();
+  // 层间内梯（3.2→6.5，折返三段）
+  for (let s = 0; s < 2; s++) {
+    const base = 3.2 + s * 1.65;
+    for (let i = 0; i < 5; i++) {
+      const h = base + 0.33 * (i + 1);
+      const st = addBox(1.2, h, 0.7, cx + 1.6 - s * 3.2 * 0 + (s % 2 ? -0.8 : 0.8), cz - 1.6 + i * 0.7 * (s % 2 ? -1 : 1) * -1, STEP_MAT, h / 2);
+      st.receiveShadow = true;
+    }
+  }
+  // 顶层围栏 + 塔顶灯
+  [[0.12, 5, cx - 2.5 + 0.06, cz], [0.12, 5, cx + 2.5 - 0.06, cz], [5, 0.12, cx, cz - 2.5 + 0.06], [5, 0.12, cx, cz + 2.5 - 0.06]].forEach(function (p) {
+    addBox(p[0], 1.0, p[1], p[2], p[3], CATWALK_RAIL, 6.5 + 0.55);
+  });
+  scene.add(box(0.08, 0.08, 4.4, TRIM.light, cx, 6.5 + 1.0, cz));
+  // 塔顶警戒探照灯（指向南入口）
+  const spot = new THREE.SpotLight(0xfff2cc, 60, 40, 0.42, 0.45, 1.2);
+  spot.position.set(cx, 6.8, cz);
+  spot.target.position.set(cx, 0, cz + 18);
+  scene.add(spot); scene.add(spot.target);
+}
+addCommandTower(0, -16);
 
 // L 形墙：两块高墙板拼成直角，能真正挡出一条通道
 function addLWall(x, z, flip) {
@@ -4013,8 +4188,17 @@ function buildEnemyModel(M, variant) {
       head.add(rbox(0.02, 0.16, 0.02, M.belt, -0.06, 0.24, 0.06).rotateZ(-0.5));
       head.add(rbox(0.02, 0.16, 0.02, M.plate, -0.03, 0.24, 0.08).rotateZ(-0.32));
     } else if (variant === 'hunter') {
-      // 近战兵：无盔，红色头带 + 后脑短刺
+      // 近战兵（工业级规格）：红头带 + 锈蚀护目镜框 + 半脸布面罩 + 后脑短刺
       head.add(rbox(0.30, 0.05, 0.06, M.belt, 0, 0.20, 0.02));
+      head.add(rbox(0.26, 0.05, 0.04, M.dark, 0, 0.16, -0.135));          // 锈色护目镜框
+      head.add(rbox(0.22, 0.10, 0.02, M.plate, 0, 0.06, -0.148));         // 半脸布面罩
+      [-1, 1].forEach(function (sd) { head.add(rbox(0.035, 0.05, 0.035, M.dark, sd * 0.09, 0.24, -0.06)); });   // 后脑双刺
+      // 轮胎皮不对称单肩甲（右肩，废弃轮胎质感深色）
+      const tirePad = rbox(0.17, 0.09, 0.19, M.dark, 0.28, 0.04, 0);
+      tirePad.rotation.z = -0.1;
+      rig.armR.shoulder.add(tirePad);
+      // 左臂破旧护臂
+      rig.armL.elbow.add(rbox(0.09, 0.10, 0.09, M.plate, 0, -0.02, 0));
     }
     // 肩甲：炮手/督军/盾兵/精英/重装都加块状肩甲， silhouette 立刻和主角拉开
     if (gunner || variant === 'boss' || variant === 'shield' || variant === 'elite') {
@@ -7467,6 +7651,28 @@ function updateStorm(dt) {
         const killed = damageEnemy(e, S.enemyDamage, false);
         spawnDamageNumber(e.pos.clone().setY(e.pos.y + 2), S.enemyDamage, killed ? 'kill' : '');
       });
+      // 导电扩散：雷击毒区/湖面/冰面时电荷向 5 米扩散，链式感应电击（15 伤+麻寂减速）
+      const conductive = plaguePoisonPatches.some(function (p) { return Math.hypot(p.x - m.x, p.z - m.z) < p.r + 5; })
+        || (modes.swamp && swampZones.some(function (p) { return Math.hypot(p.x - m.x, p.z - m.z) < p.r + 5; }));
+      if (conductive) {
+        spawnImpact(new THREE.Vector3(m.x, 0.3, m.z), null, 0x9fdcff, 20);
+        SFX.rail();
+        notice('导电！积水被雷击感应带电', '#9fdcff');
+        for (const e of enemies) {
+          if (e.dead) continue;
+          const dd = Math.hypot(e.pos.x - m.x, e.pos.z - m.z);
+          if (dd < S.radius + 5 && dd >= S.radius) {
+            damageEnemy(e, 15, false);
+            e.frostT = Math.max(e.frostT || 0, 1.5);     // 麻寂减速
+            spawnDamageNumber(e.pos.clone().setY(e.pos.y + 1.8), 15, '');
+          }
+        }
+        const dPc = Math.hypot(player.pos.x - m.x, player.pos.z - m.z);
+        if (dPc < S.radius + 5 && dPc >= S.radius && player.alive && !(upg.rod || fx.rod > 0)) {
+          damagePlayer(15, new THREE.Vector3(m.x, 0, m.z), 'blast');
+          player.frostT = Math.max(player.frostT, 1.5);
+        }
+      }
     }
     if (m.t > S.telegraph + 0.35) { if (m.bolt) scene.remove(m.bolt); stormMarks.splice(i, 1); }
   }
@@ -10242,6 +10448,24 @@ function updateGunnerFire(e, dist, dt) {
   if (e.charge > 0) {
     e.charge -= dt;
     e.mats.eye.emissiveIntensity = 3 + (1 - Math.max(0, e.charge) / G.chargeTime) * 7;
+    // 红色瞄准激光：蓄力期间从枪口到玩家一条细红线，亮度随蓄力增强
+    if (e.rig.cannonMuzzle) {
+      e.rig.cannonMuzzle.getWorldPosition(_fcFrom);
+      _aimAt.set(player.pos.x, player.pos.y + 1.1, player.pos.z);
+      const laser = e.laserSight || (function () {
+        const g = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 5), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.0, depthWrite: false }));
+        scene.add(g);
+        e.laserSight = g;
+        return g;
+      })();
+      const mid = _fcFrom.clone().add(_aimAt).multiplyScalar(0.5);
+      laser.position.copy(mid);
+      laser.scale.y = _fcFrom.distanceTo(_aimAt);
+      laser.lookAt(_aimAt);
+      laser.rotateX(Math.PI / 2);
+      laser.material.opacity = 0.15 + 0.45 * (1 - e.charge / G.chargeTime);
+      laser.visible = true;
+    }
     if (e.charge <= 0) {
       e.charge = 0;
       e.rig.cannonMuzzle.getWorldPosition(_eyeFrom);
@@ -10759,6 +10983,14 @@ function damagePlayer(amount, srcPos, kind) {
 }
 
 function updateEffects(dt) {
+  // 主角低血状态反馈：<30% 时背部冒黑烟 + 偶发电火花
+  if (player.alive && player.health < P.maxHealth * 0.30 && state === 'playing') {
+    lowSmokeAcc = (lowSmokeAcc || 0) + dt;
+    if (lowSmokeAcc > 0.28) {
+      lowSmokeAcc = 0;
+      spawnImpact(player.pos.clone().setY(player.pos.y + 1.5).add(new THREE.Vector3((Math.random()-0.5)*0.5, 0, (Math.random()-0.5)*0.5)), null, Math.random() < 0.75 ? 0x2a2a2e : 0x9fdcff, 3);
+    }
+  }
   // 曳光
   for (let i = tracers.length - 1; i >= 0; i--) {
     const t = tracers[i];
