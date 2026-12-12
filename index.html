@@ -3050,6 +3050,30 @@ function buildHuman(M, opt, group) {
   gear.pads.concat(gear.chest, gear.legs, gear.helmet, gear.trim).forEach(function (m) { m.visible = false; });
   playerRig.userData.gear = gear;
   playerRig.userData.mats.gearGlow = MG.glow;
+
+  // ── 主角识别条与拟人化件 ──
+  // 左肩橙色自发光识别条：战场上一眼锁定自己，夜战更亮，呼吸亮度
+  const shoulderMarker = rbox(0.15, 0.035, 0.032, emissive(0x4a2800, 0xff7e2e, 2.2, 0.3, 0.2), -0.20, 0.52, 0.02);
+  shoulderMarker.rotation.z = 0.18;
+  torso.add(shoulderMarker);
+  // 背部识别码 Y-01：极薄发光刻线板（三段短线拼出 Y 形轮廓感）
+  const backGlow = emissive(0x0b2a38, 0x4dd0ff, 1.8, 0.25, 0.1);
+  const backPatch = new THREE.Group();
+  backPatch.add(rbox(0.15, 0.012, 0.008, backGlow, 0, 0.02, 0));
+  backPatch.add(rbox(0.012, 0.05, 0.008, backGlow, 0.05, -0.01, 0));
+  backPatch.add(rbox(0.012, 0.05, 0.008, backGlow, 0.11, -0.01, 0));
+  backPatch.position.set(0.02, 0.40, 0.186);
+  torso.add(backPatch);
+  // 头盔后呼吸灯：极小发光点
+  const helmLamp = rbox(0.035, 0.035, 0.02, emissive(0x0b2a38, 0x4dd0ff, 1.2, 0.3, 0.1), 0.0, 0.16, 0.13);
+  head.add(helmLamp);
+  // 左腿战术绑带
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.014, 6, 18), M.dark);
+  strap.rotation.x = Math.PI / 2; strap.position.y = -0.34;
+  legL.hip.add(strap);
+  playerRig.userData.shoulderMarker = shoulderMarker;
+  playerRig.userData.backPatch = backPatch;
+  playerRig.userData.helmLamp = helmLamp;
 })();
 
 const muzzleLight = new THREE.PointLight(0xffc866, 0, 8);
@@ -3903,28 +3927,43 @@ function buildEnemyModel(M, variant) {
       // 喷火兵：盔顶警报小灯 + 背部已另建油罐
       head.add(rbox(0.05, 0.06, 0.05, M.eye, 0, 0.26, 0.06));
     } else if (variant === 'elite') {
-      // 精英盔饰按变体：金色骨冠双角 / 霜蓝冰晶冠 / 烈焰短燄冠 / 幻影兜帽面纱
+      // 精英盔饰按变体：先加完整头盔罩（五种不同剪影），再加专属装饰
+      const helmShell = hmesh(HUMAN_GEO.helmet, M.plate, 0, 0.185, 0.012);
       if (CFG.elite._variant === 'frost') {
-        head.add(rbox(0.05, 0.14, 0.2, M.shieldTrim, 0, 0.25, 0));
-        [-1, 1].forEach(function (sd) { head.add(rbox(0.035, 0.16, 0.035, M.shieldTrim, sd * 0.12, 0.30, 0).rotateX(sd * 0.3)); });
+        // 霜蓝：冰晶尖顶盔（高耸尖锥）
+        helmShell.scale.set(1.10, 1.30, 1.10);
+        head.add(helmShell);
+        head.add(rbox(0.05, 0.14, 0.2, M.shieldTrim, 0, 0.28, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.035, 0.16, 0.035, M.shieldTrim, sd * 0.12, 0.33, 0).rotateX(sd * 0.3)); });
       } else if (CFG.elite._variant === 'ember') {
-        head.add(rbox(0.05, 0.1, 0.18, M.shieldTrim, 0, 0.24, 0));
-        [-1, 1].forEach(function (sd) { head.add(rbox(0.04, 0.1, 0.04, M.eye, sd * 0.13, 0.24, -0.02).rotateZ(-sd * 0.7)); });
+        // 烈焰：扁宽带檐盔（宽幅压沿，硬汉感）
+        helmShell.scale.set(1.28, 0.92, 1.28);
+        head.add(helmShell);
+        head.add(rbox(0.30, 0.04, 0.30, M.shieldTrim, 0, 0.20, 0));   // 宽檐
+        head.add(rbox(0.05, 0.1, 0.18, M.shieldTrim, 0, 0.28, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.04, 0.1, 0.04, M.eye, sd * 0.13, 0.28, -0.02).rotateZ(-sd * 0.7)); });
       } else if (CFG.elite._variant === 'phantom') {
+        // 幻影：全包兜帽盔（下沉覆脸，神秘感）
+        helmShell.scale.set(1.18, 1.15, 1.18);
+        head.add(helmShell);
         head.add(rbox(0.24, 0.06, 0.24, M.plate, 0, 0.22, 0));
         head.add(rbox(0.2, 0.16, 0.02, M.robe || M.plate, 0, 0.12, -0.14));   // 面纱
       } else if (CFG.elite._variant === 'judge') {
-        // 审判者：双色高冠 + 两侧天平状金蓝对称翼饰（审判的天平）
-        head.add(rbox(0.05, 0.18, 0.24, M.shieldTrim, 0, 0.26, 0));
-        head.add(rbox(0.04, 0.06, 0.2, M.plate, 0, 0.34, 0));
+        // 审判者：双色高冠盔（双层高耸）
+        helmShell.scale.set(1.15, 1.35, 1.15);
+        head.add(helmShell);
+        head.add(rbox(0.05, 0.18, 0.24, M.shieldTrim, 0, 0.28, 0));
+        head.add(rbox(0.04, 0.06, 0.2, M.plate, 0, 0.36, 0));
         [-1, 1].forEach(function (sd) {
-          head.add(rbox(0.04, 0.12, 0.04, M.shieldTrim, sd * 0.16, 0.24, -0.02).rotateZ(-sd * 0.5));
-          head.add(rbox(0.06, 0.05, 0.02, M.eye, sd * 0.2, 0.16, -0.02));   // 天平盘：红眼盘
+          head.add(rbox(0.04, 0.12, 0.04, M.shieldTrim, sd * 0.16, 0.26, -0.02).rotateZ(-sd * 0.5));
+          head.add(rbox(0.06, 0.05, 0.02, M.eye, sd * 0.2, 0.18, -0.02));   // 天平盘：红眼盘
         });
       } else {
-        // 金色本尊：金骨冠脊 + 双侧金角
-        head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.245, 0));
-        [-1, 1].forEach(function (sd) { head.add(rbox(0.045, 0.14, 0.045, M.shieldTrim, sd * 0.14, 0.22, -0.02).rotateZ(-sd * 0.55)); });
+        // 金色本尊：标准盔 + 金骨冠脊 + 双侧金角
+        helmShell.scale.set(1.10, 1.08, 1.10);
+        head.add(helmShell);
+        head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.27, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.045, 0.14, 0.045, M.shieldTrim, sd * 0.14, 0.24, -0.02).rotateZ(-sd * 0.55)); });
       }
     } else if (archer) {
       // 弓箭手：无盔，羽饰标志（两根斜羽）
@@ -4003,6 +4042,13 @@ function buildEnemyModel(M, variant) {
     bubble.position.y = 1.0; bubble.scale.set(1, 1.25, 1);
     rig.group.add(bubble);
     rig.shieldBubble = bubble;
+    // 脚下能量环：变体专属色的贴地识别环（远看一眼认精英）
+    const ringColor = bubbleColor;
+    const groundRing = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.05, 32), new THREE.MeshBasicMaterial({ color: ringColor, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    groundRing.rotation.x = -Math.PI / 2;
+    groundRing.position.y = 0.05;
+    rig.group.add(groundRing);
+    rig.groundRing = groundRing;
   } else if (variant === 'shield') {
     // 盾兵：左臂举弧面防爆塔盾，右手战术电棍，双侧实心弧面重肩甲与护腿
     const shield = grp(rig.armL.hand, 0, -0.06, -0.02);
@@ -7573,6 +7619,12 @@ let hpLastFrac = 1, hpGhostFrac = 1, hpGhostHoldT = 0, hpFlashT = 0, hpHealFlash
 
 // 战斗 HUD 逐帧反馈：低血脉动、血条白闪与掉血段、换弹环/条、空弹红字（随 stepGame 每帧走，单步调试也能看到）
 function updateCombatHud(realDt) {
+  // 主角识别条呼吸亮度：夜战更亮
+  const mk = playerRig.userData.shoulderMarker;
+  if (mk) {
+    const nightBoost = modes.night ? 1.5 : 1;
+    mk.material.emissiveIntensity = (2.0 + Math.sin(now * 2.4) * 0.5) * nightBoost;
+  }
   const dmgOp = parseFloat(el.damage.style.opacity || '0');
   const lowHp = state === 'playing' && player.health < 30 ? 0.13 + Math.sin(now * 5) * 0.04 : 0;
   el.damage.style.opacity = Math.max(lowHp, dmgOp - realDt * 1.6);
@@ -10264,6 +10316,13 @@ function updateEliteShield(e, dt) {
       b.material.opacity = (e.eliteVariant === 'judge' ? 0.10 : 0.08) + 0.16 * k;
       b.scale.set(1 + Math.sin(now * 3 + e.walkPhase) * 0.02, 1.25, 1 + Math.sin(now * 3 + e.walkPhase) * 0.02);
     }
+  }
+  // 脚下能量环：旋转 + 呼吸脉动（幻影隐身时环也隐身）
+  if (e.rig.groundRing) {
+    const ring = e.rig.groundRing;
+    ring.visible = !(e.eliteVariant === 'phantom' && e.phantomHidden);
+    ring.rotation.z = now * 0.8;
+    ring.material.opacity = 0.28 + Math.sin(now * 2.5 + e.walkPhase) * 0.14;
   }
 }
 
