@@ -222,6 +222,8 @@
     background: radial-gradient(ellipse at center, rgba(255,120,30,0.04) 30%, rgba(200,50,10,0.45) 100%); }
   #slowTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
     background: radial-gradient(ellipse at center, rgba(120,180,255,0.06) 40%, rgba(40,80,200,0.28) 100%); }
+  #frostTint { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s;
+    background: radial-gradient(ellipse at center, rgba(159,220,255,0.05) 35%, rgba(90,170,230,0.4) 100%); }
   #fsBtn, #fsBtn2, #logBtn { pointer-events: auto; font: 12px/1 -apple-system, "PingFang SC", sans-serif; letter-spacing: .1em; color: var(--hud);
     background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.35); padding: 6px 12px; cursor: pointer; opacity: .82; }
   #fsBtn:hover, #fsBtn2:hover, #logBtn:hover { opacity: 1; border-color: var(--accent); color: #fff; }
@@ -396,6 +398,7 @@
   <div id="damage"></div>
   <div id="goggleTint"></div>
   <div id="slowTint"></div>
+  <div id="frostTint"></div>
   <div id="fireTint"></div>
   <div id="stormFlash"></div>
   <div id="crosshair">
@@ -966,6 +969,13 @@ const CFG = {
   elite: {
     health: 600, healthPerWave: 40, speed: 2.2, fromWave: 34, maxAlive: 1,
     shield: 260, shieldPerWave: 18, shieldRegenDelay: 4, shieldRegenRate: 40, score: 400, coinMul: 2,
+    // 变体：金色（本尊，护盾）后随波次解锁的三种新精英，每种外观+专属行为不同；spawn 时按波次加权抽
+    variants: {
+      gold:    { fromWave: 34 },   // 金色重甲：可回护盾（本尊）
+      frost:   { fromWave: 40 },   // 霜蓝狙击：冻结射击——命中后短暂减速你，保持远距游走
+      ember:   { fromWave: 46, healthMul: 0.85, speedMul: 1.25 },   // 烈焰突击：更快更脆，抵近扇形喷燃
+      phantom: { fromWave: 52, healthMul: 0.75, speedMul: 1.15 },   // 幻影暗紫：周期性隐身近身，现身才可打
+    },
   },
   // 召唤兵：第 42 波起。躲在后排不停召小兵，自己不硬；先把它点掉，小兵就断了
   summoner: {
@@ -3258,6 +3268,23 @@ function makeEnemyMats(variant) {
   if (b) { M.plate.map = withRepeat(HAZARD_TEX, 2, 1); M.lamp = emissive(0x3a0806, 0xff2a1a, 2.5, 0.3, 0.1); }
   if (fl) { M.tank = std(0xd8c22a, 0.5, 0.3); M.nozzle = std(0x2a2f36, 0.6, 0.6); }
   if (su) { M.orb = emissive(0x2a1a4a, 0xc08aff, 2.6, 0.3, 0.2); M.robe = std(0x4a2a6a, 0.8, 0.05); }
+  // 精英变体配色：从 CFG 读当前波次颜色（spawn 时写 CFG.elite._variant，见 spawnEnemy）
+  if (el2 && CFG.elite._variant === 'frost') {
+    // 霜蓝狙击：冰蓝制服 + 霜白护盾环 + 冰晶蓝护目镜
+    M.chassis.color.setHex(0x3a6a8e); M.plate.color.setHex(0x1a2e3e); M.belt.color.setHex(0xbfe9ff);
+    M.shield = std(0x9fd0ff, 0.3, 0.7); M.shieldTrim = emissive(0x0a1e30, 0x9fdcff, 1.8, 0.3, 0.2);
+    M.eye = emissive(0x081c2e, 0x9fdcff, 3.2, 0.2, 0.3);
+  } else if (el2 && CFG.elite._variant === 'ember') {
+    // 烈焰突击：炭黑底余烬橙纹 + 熔火护盾环
+    M.chassis.color.setHex(0x3a2620); M.plate.color.setHex(0x1a120e); M.belt.color.setHex(0xff8a3d);
+    M.shield = std(0xd8703a, 0.35, 0.65); M.shieldTrim = emissive(0x2a0e04, 0xff9a45, 1.8, 0.3, 0.2);
+    M.eye = emissive(0x2a0e04, 0xffb347, 3.2, 0.2, 0.3);
+  } else if (el2 && CFG.elite._variant === 'phantom') {
+    // 幻影：暗紫底黑纱 + 紫罗兰护盾环
+    M.chassis.color.setHex(0x2a2038); M.plate.color.setHex(0x14101e); M.belt.color.setHex(0xc08aff);
+    M.shield = std(0x8a5ab8, 0.35, 0.6); M.shieldTrim = emissive(0x140a20, 0xc08aff, 1.8, 0.3, 0.2);
+    M.eye = emissive(0x140a20, 0xd09aff, 3.2, 0.2, 0.3);
+  }
   M.bladeGlow = emissive(0x3a0806, 0xff5a1a, 2.8, 0.3, 0.12);   // 近战兵蓄力刀光
   if (sh || el2) { M.shield = std(el2 ? 0xd8c86a : 0x8a939e, 0.35, 0.75); M.shieldTrim = emissive(0x3a0806, el2 ? 0xffe066 : 0xffb020, 1.6, 0.3, 0.2); }
   if (f) { M.flame = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }); }
@@ -3752,9 +3779,21 @@ function buildEnemyModel(M, variant) {
       // 喷火兵：盔顶警报小灯 + 背部已另建油罐
       head.add(rbox(0.05, 0.06, 0.05, M.eye, 0, 0.26, 0.06));
     } else if (variant === 'elite') {
-      // 金色精英：金骨冠脊 + 双侧金角
-      head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.245, 0));
-      [-1, 1].forEach(function (sd) { head.add(rbox(0.045, 0.14, 0.045, M.shieldTrim, sd * 0.14, 0.22, -0.02).rotateZ(-sd * 0.55)); });
+      // 精英盔饰按变体：金色骨冠双角 / 霜蓝冰晶冠 / 烈焰短燄冠 / 幻影兜帽面纱
+      if (CFG.elite._variant === 'frost') {
+        head.add(rbox(0.05, 0.14, 0.2, M.shieldTrim, 0, 0.25, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.035, 0.16, 0.035, M.shieldTrim, sd * 0.12, 0.30, 0).rotateX(sd * 0.3)); });
+      } else if (CFG.elite._variant === 'ember') {
+        head.add(rbox(0.05, 0.1, 0.18, M.shieldTrim, 0, 0.24, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.04, 0.1, 0.04, M.eye, sd * 0.13, 0.24, -0.02).rotateZ(-sd * 0.7)); });
+      } else if (CFG.elite._variant === 'phantom') {
+        head.add(rbox(0.24, 0.06, 0.24, M.plate, 0, 0.22, 0));
+        head.add(rbox(0.2, 0.16, 0.02, M.robe || M.plate, 0, 0.12, -0.14));   // 面纱
+      } else {
+        // 金色本尊：金骨冠脊 + 双侧金角
+        head.add(rbox(0.05, 0.12, 0.22, M.shieldTrim, 0, 0.245, 0));
+        [-1, 1].forEach(function (sd) { head.add(rbox(0.045, 0.14, 0.045, M.shieldTrim, sd * 0.14, 0.22, -0.02).rotateZ(-sd * 0.55)); });
+      }
     } else if (archer) {
       // 弓箭手：无盔，羽饰标志（两根斜羽）
       head.add(rbox(0.02, 0.16, 0.02, M.belt, -0.06, 0.24, 0.06).rotateZ(-0.5));
@@ -3825,8 +3864,9 @@ function buildEnemyModel(M, variant) {
     rig.torso.add(cp);
     rig.torso.add(rbox(0.30, 0.028, 0.022, M.shieldTrim, 0, 0.46, -0.180));
     cannonMuzzle = buildRifle(M, armR.hand);
+    const bubbleColor = CFG.elite._variant === 'frost' ? 0x9fdcff : CFG.elite._variant === 'ember' ? 0xff9a45 : CFG.elite._variant === 'phantom' ? 0xc08aff : 0xffe066;
     const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.05, 18, 14), new THREE.MeshBasicMaterial({
-      color: 0xffe066, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      color: bubbleColor, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     }));
     bubble.position.y = 1.0; bubble.scale.set(1, 1.25, 1);
     rig.group.add(bubble);
@@ -3925,6 +3965,18 @@ function buildEnemyModel(M, variant) {
 
 function spawnEnemy(type) {
   type = type || 'hunter';
+  // 精英变体：先抽变体再建材质（材质工厂读 CFG.elite._variant 上色），并存回 enemy.eliteVariant
+  if (type === 'elite') {
+    const V = CFG.elite.variants;
+    const pool = [['gold', 3]];
+    if (waveIndex >= V.frost.fromWave) pool.push(['frost', 2]);
+    if (waveIndex >= V.ember.fromWave) pool.push(['ember', 2]);
+    if (waveIndex >= V.phantom.fromWave) pool.push(['phantom', 2]);
+    let tt = 0; pool.forEach(function (r) { tt += r[1]; });
+    let rr = Math.random() * tt;
+    CFG.elite._variant = 'gold';
+    for (let pi = 0; pi < pool.length; pi++) { rr -= pool[pi][1]; if (rr <= 0) { CFG.elite._variant = pool[pi][0]; break; } }
+  }
   const M = makeEnemyMats(type);
   const rig = buildEnemyModel(M, type);
   const group = rig.group;
@@ -3957,18 +4009,23 @@ function spawnEnemy(type) {
   group.position.copy(sp);
   scene.add(group);
 
+  // 已在函数头抽好变体（CFG.elite._variant），取回并清临时态
+  const eliteVariant = type === 'elite' ? (CFG.elite._variant || 'gold') : null;
+  if (type === 'elite') CFG.elite._variant = null;
+
   let hp = (T.health || E.health) + waveIndex * (type === 'hunter' ? 5.7 : 4.75);
   if (boss) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
-  if (type === 'elite') hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
+  if (type === 'elite') hp = (T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave) * (eliteVariant && CFG.elite.variants[eliteVariant].healthMul ? CFG.elite.variants[eliteVariant].healthMul : 1);
   if (dino) hp = T.health + Math.max(0, waveIndex - T.fromWave) * T.healthPerWave;
   const enemy = {
     type: type,
+    eliteVariant: eliteVariant,                       // 精英变体：gold/frost/ember/phantom（非精英为 null）
     group: group, rig: rig, mats: M,
     pos: sp.clone(),
     vel: new THREE.Vector3(),
     health: hp, maxHealth: hp,
     speed: type === 'hunter' ? E.speed + waveIndex * 0.152 + (Math.random() - 0.5) * E.speedVariance
-      : T.speed + (boss ? 0 : waveIndex * 0.08),
+      : T.speed * (type === 'elite' && eliteVariant && CFG.elite.variants[eliteVariant].speedMul ? CFG.elite.variants[eliteVariant].speedMul : 1) + (boss ? 0 : waveIndex * 0.08),
     radius: radius, height: height,
     onGround: !flying,
     nextAttack: now + 1.2 + Math.random() * 1.5,
@@ -4024,7 +4081,7 @@ function spawnEnemy(type) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(h.w, h.h, h.d), hbMat);
     m.position.y = h.y;
     m.position.z = h.z || 0;
-    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head, fuel: !!h.fuel };
+    m.userData = { enemy: enemy, mul: h.mul, head: !!h.head, fuel: !!h.fuel, phantomable: type === 'elite' };
     h.part.add(m);
     if (flying) m.scale.setScalar(1.25);          // 空中目标小、动得快，命中盒放大一点
     enemyHitboxes.push(m);
@@ -4908,7 +4965,17 @@ function shoot() {
   _camRight.setFromMatrixColumn(camera.matrixWorld, 0);
   _camUp.setFromMatrixColumn(camera.matrixWorld, 1);
   const spread = currentSpread();
-  const targets = enemyHitboxes.concat(worldMeshes);
+  // 幻影精英隐身时（完全透明）打不中：从目标列表里滤掉它的 hitbox（保留世界掩体）
+  let targets;
+  const hiddenPhantoms = [];
+  for (const e of enemies) {
+    if (!e.dead && e.eliteVariant === 'phantom' && e.phantomHidden) hiddenPhantoms.push(e);
+  }
+  if (hiddenPhantoms.length) {
+    targets = enemyHitboxes.filter(function (h) { return !(h.userData && h.userData.phantomable && hiddenPhantoms.indexOf(h.userData.enemy) >= 0); }).concat(worldMeshes);
+  } else {
+    targets = enemyHitboxes.concat(worldMeshes);
+  }
   const muzzleWorld = new THREE.Vector3();
   curGun().muzzle.getWorldPosition(muzzleWorld);
 
@@ -5828,6 +5895,7 @@ function updatePickups(dt) {
 const projectiles = [];
 const PROJ_GEO = new THREE.SphereGeometry(0.11, 10, 8);
 const PROJ_MAT = new THREE.MeshBasicMaterial({ color: 0xffd08a });
+const FROST_PROJ_MAT = new THREE.MeshBasicMaterial({ color: 0x9fdcff });   // 霜蓝狙击的冰弹
 const PROJ_GLOW_MAT = new THREE.MeshBasicMaterial({
   color: 0xff8a1a, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending,
 });
@@ -5841,8 +5909,8 @@ function hasLineOfSight(from, to) {
   return losRay.intersectObjects(worldMeshes, false).length === 0;
 }
 
-function fireProjectile(from, target) {
-  const core = new THREE.Mesh(PROJ_GEO, PROJ_MAT);
+function fireProjectile(from, target, opts) {
+  const core = new THREE.Mesh(PROJ_GEO, opts && opts.frost ? FROST_PROJ_MAT : PROJ_MAT);
   const glow = new THREE.Mesh(PROJ_GEO, PROJ_GLOW_MAT);
   glow.scale.set(2.2, 2.2, 4.5);      // 沿飞行方向拉长成拖尾
   core.add(glow);
@@ -5850,7 +5918,7 @@ function fireProjectile(from, target) {
   const vel = target.clone().sub(from).normalize().multiplyScalar(CFG.gunner.projSpeed);
   core.lookAt(from.clone().add(vel));
   scene.add(core);
-  projectiles.push({ kind: 'orb', mesh: core, vel: vel, life: 4, dmg: CFG.gunner.projDamage + waveIndex * 0.95 });
+  projectiles.push({ kind: 'orb', mesh: core, vel: vel, life: 4, dmg: CFG.gunner.projDamage + waveIndex * 0.95, frost: opts && opts.frost });
 }
 
 // 箭：木杆 + 箭头 + 尾羽，走抛物线，命中后插在原地三秒再消失
@@ -5916,6 +5984,7 @@ function updateProjectiles(dt) {
       const dx = _segP.x - player.pos.x, dy = _segP.y - cy, dz = _segP.z - player.pos.z;
       if (dx * dx + dy * dy + dz * dz < rad * rad) {
         pos.copy(_segP);
+        if (pr.frost) player.frostT = 1.6;                     // 霜蓝狙击：命中后 1.6 秒减速
         damagePlayer(pr.dmg, _prevP.clone(), pr.kind === 'arrow' ? 'arrow' : 'bullet');
         hit = true;
       }
@@ -7295,6 +7364,7 @@ const el = {
   streak: document.getElementById('streak'),
   goggleTint: document.getElementById('goggleTint'),
   slowTint: document.getElementById('slowTint'),
+  frostTint: document.getElementById('frostTint'),
   fireTint: document.getElementById('fireTint'),
   stormFlash: document.getElementById('stormFlash'),
   cardsHud: document.getElementById('cardsHud'),
@@ -8116,9 +8186,11 @@ function updatePlayer(dt) {
     }
   }
   if (weapon.reloading) maxSpeed *= 0.7;                             // 换弹期间移速降低 30%
-  // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%
+  // 泥地减速 12%，涉水靴（道具或永久）免疫；兴奋剂加速 20%；霜蓝狙击命中后 1.6 秒减速 35%（蓝屏提示）
   if (modes.swamp && !upg.boots && fx.boots <= 0 && inSwamp(player.pos.x, player.pos.z)) maxSpeed *= 1 - CFG.modes.swampSlow;
   if (fx.stim > 0) maxSpeed *= 1.2;
+  if (player.frostT > 0) { maxSpeed *= 0.65; player.frostT -= dt; }
+  if (el.frostTint) el.frostTint.style.opacity = player.frostT > 0 ? Math.min(0.5, player.frostT / 1.6 * 0.4) : 0;
   if (arsenal[curW].def.gatling && mouseDown && weapon.spin > 0.05) maxSpeed *= 0.6;   // 端着加特林开火走得慢
   if (sprinting) {
     player.jetEnergy = Math.max(0, player.jetEnergy - P.sprintDrain * dt);   // 疾跑持续掉体力
@@ -9108,11 +9180,12 @@ function onBossKilled(e) {
   banner(final ? '终极巨兽 哥斯拉击杀！' : 'Boss 击杀！', '#ffd24d');
   ['ammo', 'health', 'armor'].forEach(function (k, i) {
     const a = i * 2.1;
-    spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
+    const drop = spawnPickup(k, pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5)));
+    drop.permanent = true;                       // Boss 掉落不消失，打赢了慢慢捡
   });
-  // Boss 保底掉一枚随机符文（走过去捡，同名堆叠）
+  // Boss 保底掉一枚随机符文（走过去捡，同名堆叠），同样不消失
   const pool = Object.keys(RELIC_DEFS);
-  spawnRelicPickup(pool[Math.floor(Math.random() * pool.length)], pos.clone().add(new THREE.Vector3(2.4, 0, 1.2)));
+  spawnRelicPickup(pool[Math.floor(Math.random() * pool.length)], pos.clone().add(new THREE.Vector3(2.4, 0, 1.2))).permanent = true;
   // Boss 掉落还没解锁且地上尚无同款箱子的枪（第 10 波是加特林）
   // 先掉"正好这一波解锁"的那把（第 10 波加特林、第 20 波火箭筒），否则掉最早还没解锁的那把
   let g = arsenal.findIndex(function (a, idx) { return !a.unlocked && !a.def.defaultUnlocked && !hasGunPickupOnGround(idx) && a.def.unlockWave === waveIndex; });
@@ -9567,7 +9640,7 @@ function updateEnemies(dt) {
       e.faceYaw += Math.max(-dt * rate, Math.min(dt * rate, dy));
       e.group.rotation.y = e.faceYaw;
     }
-    if (e.type === 'elite') updateEliteShield(e, dt);
+    if (e.type === 'elite') { updateEliteShield(e, dt); updateEliteVariant(e, dist, dt); }
     animateEnemy(e, dt);
   }
   if (anySees) reportAlert(); else alert.t += dt;
@@ -9645,6 +9718,7 @@ const _eyeFrom = new THREE.Vector3(), _aimAt = new THREE.Vector3();
 function updateGunnerFire(e, dist, dt) {
   const G = CFG.gunner;
   const vol = Math.max(0.1, Math.min(1, 1 - dist / 45));
+  const ev = e.eliteVariant;
   if (e.charge > 0) {
     e.charge -= dt;
     e.mats.eye.emissiveIntensity = 3 + (1 - Math.max(0, e.charge) / G.chargeTime) * 7;
@@ -9655,9 +9729,11 @@ function updateGunnerFire(e, dist, dt) {
       _aimAt.copy(e.sees ? player.pos : alert.pos);
       _aimAt.y += 1.1;
       if (e.sees) _aimAt.addScaledVector(player.vel, (dist / G.projSpeed) * 0.5);
-      _aimAt.x += (Math.random() - 0.5) * 0.6;
-      _aimAt.z += (Math.random() - 0.5) * 0.6;
-      fireProjectile(_eyeFrom, _aimAt);
+      // 霜蓝狙击：弹道直、偏差小（更准，但弹速不变，横移仍可躲），冰蓝色弹体
+      const spread = ev === 'frost' ? 0.3 : 0.6;
+      _aimAt.x += (Math.random() - 0.5) * spread;
+      _aimAt.z += (Math.random() - 0.5) * spread;
+      fireProjectile(_eyeFrom, _aimAt, { frost: ev === 'frost' });
       SFX.enemyShot(vol);
       e.recoilAnim = 1;
       e.mats.eye.emissiveIntensity = 3;
@@ -9672,6 +9748,68 @@ function updateGunnerFire(e, dist, dt) {
     } else {
       e.nextAttack = now + 0.4;      // 没视线就过一会儿再看
     }
+  }
+}
+
+// 精英变体专属行为：霜蓝（无额外，弹已在射击函数里处理）/ 烈焰（抵近喷燃）/ 幻影（周期隐身近身）
+function updateEliteVariant(e, dist, dt) {
+  const ev = e.eliteVariant;
+  if (!ev || e.dead) return;
+  if (ev === 'ember') {
+    // 烈焰突击：7 米内且冷却好了就喷一串燃弹（扇形 3 发，落地留短燃区）
+    e.emberCd = Math.max(0, (e.emberCd || 0) - dt);
+    if (e.sees && dist < 7 && e.emberCd <= 0 && now >= e.nextAttack) {
+      e.emberCd = 3.2;
+      e.nextAttack = now + 3.6;
+      e.rig.cannonMuzzle.getWorldPosition(_eyeFrom);
+      SFX.enemyShot(1);
+      for (let k = -1; k <= 1; k++) {
+        const ang = Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z) + k * 0.22;
+        const tgt = new THREE.Vector3(player.pos.x + Math.sin(ang) * 2.5, 0, player.pos.z + Math.cos(ang) * 2.5);
+        pendingEmberShots.push({ from: _eyeFrom.clone(), target: tgt, t: 0 });
+      }
+      addTrauma(0.15);
+    }
+  } else if (ev === 'phantom') {
+    // 幻影：脱战/远距时隐身（全身透明+护盾熄灭），近身 6 米或开火瞬间现身；隐身时不会被打中
+    e.phantomT = Math.max(0, (e.phantomT || 0) - dt);
+    const wantHidden = dist > 6 && (e.phantomT || 0) <= 0 && !e.stunT;
+    const nowHidden = !!e.phantomHidden;
+    if (wantHidden !== nowHidden) {
+      e.phantomHidden = wantHidden;
+      e.phantomFade = wantHidden ? 0.6 : 0;      // 淡入淡出时长
+      SFX.charge(0.4);
+    }
+    if (e.phantomFade > 0) e.phantomFade = Math.max(0, e.phantomFade - dt);
+    const alpha = e.phantomHidden ? Math.max(0.06, e.phantomFade / 0.6 * 0.5) : 1;
+    e.group.traverse(function (o) {
+      if (o.isMesh && o.material && o.material.opacity !== undefined && !o.userData.noPhantom) {
+        if (o.userData._baseOpacity === undefined) o.userData._baseOpacity = o.material.opacity;
+        if (o.material.transparent || alpha < 1) { o.material.transparent = true; o.material.opacity = o.userData._baseOpacity * alpha; }
+      }
+    });
+    if (e.rig.shieldBubble) e.rig.shieldBubble.visible = !e.phantomHidden && e.shieldHp > 0.5;
+  }
+}
+// 烈焰弹：抛物线落地后生成短燃区（复用燃烧弹雨的 patch 逻辑，伤害低一档）
+const pendingEmberShots = [];
+function updateEmberShots(dt) {
+  for (let i = pendingEmberShots.length - 1; i >= 0; i--) {
+    const s = pendingEmberShots[i];
+    s.t += dt;
+    if (s.t < 0.55) continue;
+    pendingEmberShots.splice(i, 1);
+    const gx = s.target.x, gz = s.target.z;
+    for (const e of enemies) {
+      if (!e.dead && Math.hypot(e.pos.x - gx, e.pos.z - gz) < 2.2) damageEnemy(e, 26, false);
+    }
+    if (Math.hypot(player.pos.x - gx, player.pos.z - gz) < 2.4 && player.alive) damagePlayer(10, new THREE.Vector3(gx, 0, gz), 'fire');
+    spawnImpact(new THREE.Vector3(gx, 0.3, gz), null, 0xff8a3d, 8);
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(2.0, 20), new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending }));
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(gx, groundHeightAt(gx, gz) + 0.05, gz);
+    scene.add(patch);
+    napalmPatches.push({ x: gx, z: gz, r: 2.0, life: 2.2, mesh: patch, dmgMul: 0.6 });
   }
 }
 
@@ -10189,6 +10327,7 @@ function stepGame(dt) {
   }
 
   tickNapalm(dt);
+  updateEmberShots(dt);              // 烈焰精英的燃弹落地
   // 凤凰余烬：无敌＋移速翻倍＋触碰灼烧，2.5 秒后 40% 血重生
   if (cards.phoenixT > 0) {
     cards.phoenixT -= dt;
@@ -10301,6 +10440,8 @@ function reset() {
   dmgNums.forEach(function (n) { n.el.remove(); });
   dmgNums.length = 0;
   trauma = 0; hitstop = 0; swapAnim = 0; pumpAnim = 0; camBossZoom = 0; victoryShown = false;
+  pendingEmberShots.length = 0; player.frostT = 0; if (el.frostTint) el.frostTint.style.opacity = 0; CFG.elite._variant = null;
+  enemies.forEach(function (e2) { if (e2.eliteVariant === 'phantom') { e2.phantomHidden = false; e2.phantomT = 0; } });
   for (const k in relics) delete relics[k]; renderRelics();          // 符文一局一清
   chainCd = 0; empChargeT = 0;
   bannerTime = 0; noticeTime = 0; dmgDirTime = 0; hitmarkerTime = 0;
