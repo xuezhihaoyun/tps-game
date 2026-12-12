@@ -2218,7 +2218,7 @@ function addCatwalk(x, z, w, d, stairSide) {
   });
   // 单边直梯（叶par 定稿）：沿连廊端头外侧一整条直梯上去（11 级 × 0.3m），
   // 从侧面迂回上连廊——无折返、无悬空衔接，视觉完整
-  const stepH2 = 0.30, stepD2 = 0.55, stepW2 = 1.6;
+  const stepH2 = 0.30, stepD2 = 0.55, stepW2 = 2.6;   // 梯宽 2.6m：两人可并肩/冲刺不挑落脚点
   const totalSteps = 11;                            // 11 × 0.3 = 3.3m > 3.2m
   const baseX = x + stairSide * (w / 2 + 0.25);     // 梯区起点（贴连廊端）
   // 台阶：i=0 最高(3.3, 贴连廊边——踏上即入连廊)，i=10 最低(0.3, 地面端)
@@ -3294,7 +3294,7 @@ document.addEventListener('keydown', function (e) {
   if (e.code === 'KeyH') toggleHelp();
   // 首次进入的分步引导：完成当前步就进下一步
   tutorialKey(e.code);
-  if (e.code === 'Space') e.preventDefault();
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) player.jumpBufferT = P.jumpBuffer; }   // 按一下＝一次跳跃请求（忽略按住键重复）
   if (e.code === 'Escape' && state === 'playing' && !pointerLocked) pause();
 });
 document.addEventListener('keyup', function (e) { keys[e.code] = false; });
@@ -8757,9 +8757,8 @@ function updatePlayer(dt) {
     player.vel.z *= f;
   }
 
-  // 跳跃：预输入缓冲＋落台宽限。缓冲窗口内按过空格、且（在地面）或（刚离地不到宽限期）就起跳；
-  // 按住空格时持续刷新缓冲，保持原来“按住落地即跳”的手感；推进器二段跳仍要重新按一下（按住不连发）
-  if (keys['Space']) player.jumpBufferT = P.jumpBuffer;
+  // 跳跃：预输入缓冲＋落台宽限。**按一下空格＝一次跳跃请求**（keydown 事件设缓冲，不响应按住重复）：
+  // 地面按一下跳；空中再按一下才喷气；按住不放不会连跳也不会误触喷气
   if (player.jumpBufferT > 0) {
     player.jumpBufferT -= dt;
     if (player.onGround) {
