@@ -9106,6 +9106,7 @@ function updatePlague(e, dist, dt) {
         }
         placeSummonedMinion(m, e, 2.5);
         m.summoned = true;
+        m.guardPlague = true;                             // 虫族护卫：先环巢巡逻，玩家贴近才转攻击
         spawnDeathBurst(new THREE.Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z), 0x5ab8ff);
       }
       SFX.summon();
@@ -9400,6 +9401,23 @@ function placeSummonedMinion(m, host, r) {
   m.onGround = resolveCollisions(m, m.radius, m.height);
   m.group.position.copy(m.pos);
 }
+// 虫族护卫 AI：围绕母巢环形巡逻；玩家进入母巢 14 米内或攻击母巢时转攻击；被玩家攻击后永久转攻击
+function steerGuard(e, dt) {
+  const plague = enemies.find(function (o) { return o.type === 'plague' && !o.dead; });
+  if (!plague) return new THREE.Vector3();                 // 母巢死了：变普通兵，恢复追击
+  e.guardHome = e.guardHome || plague.pos.clone();
+  const playerNear = Math.hypot(player.pos.x - plague.pos.x, player.pos.z - plague.pos.z) < 14
+    || now - (plague.lastHurtT || -99) < 5;                // 玩家贴近母巢或最近打过母巢
+  if (playerNear || e.guardAggro) { e.guardAggro = true; return null; }   // null = 走默认追击逻辑
+  // 环形巡逻：绕母巢 9 米半径缓慢转圈
+  e.guardAngle = (e.guardAngle || Math.random() * 6.28) + dt * (0.35 + (e.sidestep || 1) * 0.12);
+  const R = 9;
+  const tx = plague.pos.x + Math.cos(e.guardAngle) * R;
+  const tz = plague.pos.z + Math.sin(e.guardAngle) * R;
+  const d = new THREE.Vector3(tx - e.pos.x, 0, tz - e.pos.z);
+  return d.lengthSq() > 0.04 ? d.normalize().multiplyScalar(e.speed * 0.6) : new THREE.Vector3();
+}
+
 function updateSummoner(e, dt) {
   const S = CFG.summoner;
   e.summonCd -= dt;
@@ -9999,6 +10017,10 @@ function updateEnemies(dt) {
     let wish;
     if (flyer) wish = steerFlyer(e, dt);
     else if (e.type === 'plague') wish = new THREE.Vector3();   // 母巢固定不动
+    else if (e.summoned && e.guardPlague && !e.guardAggro) {
+      wish = steerGuard(e, dt);                                // 环巢巡逻
+      if (wish === null) { wish = steerGround(e, dt, distF, sameLevel, toFocus, sideDir, wp); }   // aggro 后转默认追击
+    }
     else if (e.type === 'archer') wish = steerArcher(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'gunner' || e.type === 'elite') wish = steerGunner(e, distF, toFocus, sideDir, wp);
     else if (e.type === 'summoner') wish = steerSummoner(e, distF, toFocus, sideDir, wp);
