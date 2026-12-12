@@ -3286,11 +3286,13 @@ document.addEventListener('keydown', function (e) {
   if (e.code === 'Digit2') switchSlot(1);
   if (e.code === 'Digit3') switchSlot(2);
   if (e.code === 'Digit4') switchSlot(3);
-  if (e.code === 'KeyV') useCard(0);                        // V 第 1 格、B 第 2 格
+  if (e.code === 'KeyV') useCard(0);                        // 卡片四格：V / B / N / M
   if (e.code === 'KeyB') useCard(1);
+  if (e.code === 'KeyN') useCard(2);
+  if (e.code === 'KeyM') useCard(3);
   if (e.code === 'KeyQ') toggleFullscreen();
-  if (e.code === 'KeyM') toggleMinimap();                   // M：开关小地图（静音改到 N）
-  if (e.code === 'KeyN') el.mute.classList.toggle('hidden', !SFX.toggleMute());
+  if (e.code === 'KeyO') toggleMinimap();                   // O：开关小地图（静音改到 P）
+  if (e.code === 'KeyP') el.mute.classList.toggle('hidden', !SFX.toggleMute());
   if (e.code === 'KeyH') toggleHelp();
   // 首次进入的分步引导：完成当前步就进下一步
   tutorialKey(e.code);
@@ -6166,7 +6168,10 @@ function canUsePickup(kind) {
   if (kind === 'health') return player.health < P.maxHealth - 0.5;
   if (kind === 'armor') return player.armor < maxArmor() - 0.5;
   if (kind === 'ammo') return arsenal.some(function (a) { return a.unlocked && a.reserve < a.def.reserveMax; });
-  if (kind === 'can') return player.items.some(function (s) { return !s; });
+  if (kind === 'can') {
+    // 工具罐：道具栏要有空位；永久版已购的限时道具不再占罐子
+    return player.items.some(function (s) { return !s; });
+  }
   if (kind === 'chest') return false;      // 宝箱要玩家自己走过去开，无人机不代劳
   return true;
 }
@@ -7143,11 +7148,12 @@ function giveItem(id) {
 // 只从"现在真的有对应关卡"的道具里抽：没到夜战就不会开出护目镜，没到沼泽就不会开出涉水靴
 function randomItemId() {
   const w = {};
-  if (modes.night) w.goggles = 6;
-  if (modes.swamp) w.boots = 6;
-  if (modes.heat) w.suit = 6;
-  if (modes.storm) w.rod = 6;
-  if (modes.ice) w.grip = 6;
+  // 永久版已购的不再掉限时道具（夜视仪/涉水靴/防火服/避雷针/冰爪）
+  if (modes.night && !upg.nvg) w.goggles = 6;
+  if (modes.swamp && !upg.boots) w.boots = 6;
+  if (modes.heat && !upg.fireSuit) w.suit = 6;
+  if (modes.storm && !upg.rod) w.rod = 6;
+  if (modes.ice && !upg.grip) w.grip = 6;
   if (modes.armor) w.apmag = 4;      // 第 5 波起有护甲，穿甲弹匣随时能用
   w.stim = 2;                        // 兴奋剂通用，兜底
   let total = 0; for (const k in w) total += w[k];
@@ -8473,6 +8479,10 @@ function buildShopTabs() {
     sub: '拿着对应的卡片并换上对应的枪就生效，弹卡三选一时也会提示',
     items: [], syn: true,
   });
+  // 卡组页签：4 格卡槽（V/B/N/M）与牌库互换调整
+  if (cards.slots.some(function (s) { return s; }) || CARD_LIB.length) {
+    tabs.push({ id: 'deck', label: '卡组', title: '卡组管理', sub: '四格卡槽（V/B/N/M）与牌库互换：点卡槽里的卡卸下进牌库，点牌库里的卡装进选中的槽', items: [], deck: true });
+  }
   if (SHOP_ENV.some(function (it) { return !it.show || it.show(); })) {
     tabs.push({ id: 'env', label: '环境专精', title: '永久环境防护装备', sub: '针对夜战、沼泽、高温、雷雨与冰面的永久克制装备', items: SHOP_ENV });
   }
@@ -8564,6 +8574,60 @@ function renderShop() {
     el.shopCols.style.minHeight = '0';
     el.armoryWrap.classList.remove('hidden');
     renderLoadout();
+  } else if (activeTab.deck) {
+    // 卡组页签：上区=4 格卡槽（点击卸下进牌库），下区=牌库（点击装进选中槽）
+    el.shopCols.style.minHeight = '';
+    el.armoryWrap.classList.add('hidden');
+    let deckSel = 0;   // 选中的目标槽
+    const wrap = document.createElement('div');
+    function renderDeck() {
+      wrap.innerHTML = '';
+      const h1 = document.createElement('div'); h1.className = 'nm'; h1.textContent = '卡槽（点卡卸下进牌库）';
+      wrap.appendChild(h1);
+      const slotRow = document.createElement('div'); slotRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px';
+      cards.slots.forEach(function (id, i) {
+        const b = document.createElement('button');
+        b.className = 'bagslot' + (deckSel === i ? ' sel' : '');
+        b.innerHTML = '<b>' + CARD_KEYS[i] + '</b><span>' + (id ? CFG.cards[id].name : '空') + '</span>';
+        b.addEventListener('click', function () {
+          if (id) {   // 卸下进牌库
+            CARD_LIB.push(id);
+            cards.slots[i] = null;
+            cards.cd[i] = 0;
+            if (CFG.cards[id].dur !== undefined) cards.active[id] = 0;
+            renderCards();
+          } else deckSel = i;   // 空槽：选中为目标槽
+          renderShop();
+        });
+        slotRow.appendChild(b);
+      });
+      wrap.appendChild(slotRow);
+      const h2 = document.createElement('div'); h2.className = 'nm'; h2.textContent = '牌库（点卡装进选中槽 ' + CARD_KEYS[deckSel] + '）';
+      wrap.appendChild(h2);
+      const libRow = document.createElement('div'); libRow.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0';
+      if (!CARD_LIB.length) {
+        const empty = document.createElement('div'); empty.className = 'ds'; empty.textContent = '牌库是空的——卡片满了会自动收进来';
+        libRow.appendChild(empty);
+      }
+      CARD_LIB.forEach(function (id, li) {
+        const b = document.createElement('button');
+        b.innerHTML = '<b>' + CFG.cards[id].name + '</b>';
+        b.addEventListener('click', function () {
+          CARD_LIB.splice(li, 1);
+          const old = cards.slots[deckSel];
+          if (old) CARD_LIB.push(old);   // 互换
+          cards.slots[deckSel] = id;
+          cards.cd[deckSel] = 0;
+          if (id === 'phoenix') cards.phoenixUsed = false;
+          renderCards();
+          renderShop();
+        });
+        libRow.appendChild(b);
+      });
+      wrap.appendChild(libRow);
+    }
+    renderDeck();
+    el.shopCols.appendChild(wrap);
   } else if (activeTab.syn) {
     // 协同页签：列出全部协同对，配齐了亮色，缺啥写缺啥
     el.shopCols.style.minHeight = '';
@@ -9947,18 +10011,21 @@ function onBossKilled(e) {
 // ─────────────────────────────────────────────────────────────
 // 卡片：Boss 死后三选一，两格。主动卡按 V（第 1 格）/ B（第 2 格），被动卡拿着就生效
 // ─────────────────────────────────────────────────────────────
-const cards = { slots: [null, null], cd: [0, 0], active: { cloak: 0, slow: 0, ammo: 0, titan: 0 }, replace: 1, phoenixUsed: false, phoenixT: 0, titanScale: 1 };
+const CARD_SLOTS = 4;                                // 卡片槽 4 格：V / B / N / M
+const CARD_KEYS = ['V', 'B', 'N', 'M'];
+const CARD_LIB = [];                                  // 牌库：满了装不下的卡存这里（商店可换装）
+const cards = { slots: [null, null, null, null], cd: [0, 0, 0, 0], active: { cloak: 0, slow: 0, ammo: 0, titan: 0 }, replace: 3, phoenixUsed: false, phoenixT: 0, titanScale: 1 };
 let cardChoiceAt = -1;
-function cardHas(id) { return cards.slots.indexOf(id) >= 0; }
+function cardHas(id) { return cards.slots.indexOf(id) >= 0 || CARD_LIB.indexOf(id) >= 0; }   // 牌库里也算持有（协同判定）
 function cardSlotFor(id) { return cards.slots.indexOf(id); }
 function renderCards() {
   el.cardsHud.innerHTML = '';
   cards.slots.forEach(function (id, i) {
     const s = document.createElement('span');
-    if (!id) { s.textContent = (i === 0 ? 'V ' : 'B ') + '空'; s.className = 'empty'; }
+    if (!id) { s.textContent = CARD_KEYS[i] + ' 空'; s.className = 'empty'; }
     else {
       const c = CFG.cards[id], isActive = c.dur !== undefined;
-      s.textContent = (i === 0 ? 'V ' : 'B ') + (isActive ? '▸' : '') + c.name + (isActive && cards.cd[i] > 0 ? ' ' + Math.ceil(cards.cd[i]) + 's' : '');
+      s.textContent = CARD_KEYS[i] + ' ' + (isActive ? '▸' : '') + c.name + (isActive && cards.cd[i] > 0 ? ' ' + Math.ceil(cards.cd[i]) + 's' : '');
       s.style.borderColor = isActive ? '#c9a6ff' : '#ffd24d';
       s.style.color = isActive ? '#c9a6ff' : '#ffd24d';
       if (isActive && cards.cd[i] > 0) s.className = 'cooling';
@@ -9972,9 +10039,14 @@ function useCard(slot) {
   let id = cards.slots[slot];
   if (!id) { notice('第 ' + (slot + 1) + ' 格是空的', '#9fb0c0'); return; }
   if (CFG.cards[id].dur === undefined) {
-    const other = cards.slots[1 - slot];
-    if (other && CFG.cards[other].dur !== undefined) { slot = 1 - slot; id = other; }
-    else { notice(CFG.cards[id].name + '是被动卡，拿着就生效', '#9fb0c0'); return; }
+    // 被动卡拿着就生效：顺手帮玩家触发同排其它格里第一个就绪的主动卡
+    let acted = false;
+    for (let oi = 0; oi < CARD_SLOTS; oi++) {
+      if (oi === slot) continue;
+      const other = cards.slots[oi];
+      if (other && CFG.cards[other].dur !== undefined && cards.cd[oi] <= 0) { slot = oi; id = other; acted = true; break; }
+    }
+    if (!acted) { notice(CFG.cards[id].name + '是被动卡，拿着就生效', '#9fb0c0'); return; }
   }
   const c = CFG.cards[id];
   if (cards.cd[slot] > 0) { notice(c.name + '冷却中 ' + Math.ceil(cards.cd[slot]) + ' 秒', '#9fb0c0'); return; }
@@ -10204,9 +10276,19 @@ function openCardChoice() {
 function takeCard(id) {
   let slot = cards.slots.indexOf(null);
   if (slot < 0) {
-    slot = cards.replace;
-    const old = cards.slots[slot];
-    if (old && CFG.cards[old].dur !== undefined && cards.slots.indexOf(old) === slot) cards.active[old] = 0;
+    // 4 格满：进牌库（商店里可换装调整）；牌库也满则折金币
+    if (CARD_LIB.length < 6) {
+      CARD_LIB.push(id);
+      SFX.chime();
+      renderCards();
+      updateHUD();
+      closeCardChoice();
+      notice('卡已满，「' + CFG.cards[id].name + '」收入牌库（补给站可换装）', '#c9a6ff');
+      return;
+    }
+    coins += 200; updateHUD(); closeCardChoice();
+    notice('卡与牌库已满，折算 +200 ◆', '#ffd24d');
+    return;
   }
   cards.slots[slot] = id;
   cards.cd[slot] = 0;
@@ -11340,7 +11422,7 @@ function reset() {
   lightK = 0; lamp.intensity = 0; el.goggleTint.style.opacity = 0; updateLighting(1);
   ground.material.color.setHex(0xffffff);
   streak.n = 0; updateStreakHud();
-  cards.slots = [null, null]; cards.cd = [0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0 }; cards.replace = 1; cards.phoenixUsed = false; cards.phoenixT = 0; renderCards();
+  cards.slots = [null, null, null, null]; cards.cd = [0, 0, 0, 0]; cards.active = { cloak: 0, slow: 0, ammo: 0, titan: 0 }; cards.replace = 3; cards.phoenixUsed = false; cards.phoenixT = 0; CARD_LIB.length = 0; renderCards();
   cardChoiceAt = -1; weapon.spin = 0; bossTimer = 0; bossPending = 0;
   shockwaves.forEach(function (s) { scene.remove(s.mesh); s.mesh.material.dispose(); }); shockwaves.length = 0;
   el.bossbar.classList.remove('show'); el.cardsPanel.classList.add('hidden'); el.slowTint.style.opacity = 0; el.fireTint.style.opacity = 0; fireAcc = 0;
